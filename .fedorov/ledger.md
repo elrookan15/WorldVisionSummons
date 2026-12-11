@@ -394,3 +394,17 @@
 - Risk: Medium — export entry point now opens the Codex finalizer instead of printing the whole app, and finalizer export auto-locks a snapshot revision.
 - Recurrence Count: 1
 - Status: Active
+
+## [2026-12-11] Equipment slot duplication + finalizer sigil instead of portrait
+- Category: generation-mapping-export
+- Persona: frontend/integration
+- File(s): src/App.tsx, src/lib/equipmentSlots.ts, src/lib/codex/finalizer.ts, src/components/CodexFinalizer.tsx, src/__tests__/equipmentDuplication.test.ts
+- Root Cause: Sheet equipment slots rendered with fallbackKey — secondaryFocus fell back to aggregate `weapons`, consumables/relics/utility fell back to aggregate `items` (full inventory) — so empty categories duplicated other slots (live Teasothwen verification). Separately, pinPortrait dropped data-URL portraits over 350k chars; generated portraits are multi-megabyte, so the finalizer plate showed the sigil placeholder.
+- Patch: Slots render only their own classified items via equipmentSlotValue (empty stays empty, each item in exactly one slot); pinPortraitDownscaled downscales oversized data-URL portraits (max 1024px, JPEG quality/scale steps) to fit the snapshot cap, wired into the finalizer draft plate and snapshot lock; locked revisions keep their own pinned portrait.
+- Red Test: equipmentDuplication suite failed before the patch (missing equipmentSlots module / pinPortraitDownscaled; App.tsx still contained fallbackKey).
+- Green Test: Targeted suite 7/7 after patch; full test/lint/build evidence in draft PR.
+- Regression Guard: src/__tests__/equipmentDuplication.test.ts covers the exact live Teasothwen inventory, one-slot-per-item, genuine secondary/consumable/relic placement, no fallbackKey in App.tsx, oversized-portrait downscale to cap, pass-through cases, finalizer wiring.
+- Residual Risk: Downscale runs in-browser (Image/canvas) — unit-tested with injected deps; real PNG export including the portrait needs deployed/manual verification. Legacy sheets whose equipment only has aggregate items/weapons will show empty slots until regenerated/imported (classifier runs on generation/import).
+- Risk: Low-medium — display-only slot change; portrait downscale is additive with sigil fallback preserved on decode failure.
+- Recurrence Count: 1
+- Status: Active
