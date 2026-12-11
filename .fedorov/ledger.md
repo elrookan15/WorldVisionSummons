@@ -422,3 +422,17 @@
 - Risk: Low — presentational component + additive assets; no data/API change.
 - Recurrence Count: 1
 - Status: Active
+
+## [2026-12-11] Banner title clipped at header — top-anchor crop, drop parallax/overscale/top blend
+- Category: brand-ui
+- Persona: frontend
+- File(s): src/components/BrandHeroBanner.tsx
+- Root Cause: Title top strokes sit at ~5.0% of the 2736x912 art height (measured). At viewport >1560px the 520px height ceiling made the band wider than 3:1, and object-position 50% 38% cropped ~7.1% off the top at 1920px — past the title margin. At narrower widths the scale(1.05) overscale (~2.4% top crop), negative parallax shift at load (up to -10px), and the 32px top blend gradient ate the same margin, fading/clipping upper strokes at the header.
+- Patch: object-position 50% 0% (top-anchored; vertical trim only from bottom stairs/smoke); height clamp(160px, 33.333vw, 600px) — exact 3:1 from 480-1800px viewport, ~6% bottom-only crop at 1920px, mobile floor lowered so the title stays inside the side crop; parallax/overscale transform and its hooks removed; top blend gradient removed (bottom blend + theme glow retained). Edge-to-edge stretch and dragons unchanged; no asset changes.
+- Red Test: Geometry proof — measured title top 5.0% vs computed top crop 7.1% at 1920px pre-patch (plus overscale/parallax/gradient at <=1560px); 0% top crop at every width post-patch by construction (top anchor, no transform).
+- Green Test: Full test/lint/build evidence in draft PR.
+- Regression Guard: Existing suites unchanged; no BrandHeroBanner unit tests exist — crop behavior is CSS geometry, verified by the measurements above; visual check after deploy.
+- Residual Risk: Ultrawide (>1800px) trims increasing amounts from the bottom only — at 2560px ~30% of art height (stairs, portal base, dragon lower bodies; title/dragon heads/figures safe). Mobile <480px trims sides (dragons out of frame, title/portal centered). Fallback square logo (onError only) would top-anchor its title similarly.
+- Risk: Low — presentational component only; removes motion (also removes reduced-motion branch need).
+- Recurrence Count: 1
+- Status: Active
