@@ -10,6 +10,16 @@ export interface CharacterSheetData {
       weight: string;
       build: string;
       distinguishing_feature: string;
+      race?: string;
+      age?: string;
+      gender?: string;
+      eyes?: string;
+      hair?: string;
+      skin?: string;
+      scars?: string;
+      clothing?: string;
+      voice?: string;
+      posture?: string;
     };
   };
   signature_attributes: {

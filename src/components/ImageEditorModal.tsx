@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
-import { Sliders, X, Check, RefreshCcw, RotateCw, Sparkles, Upload, Zap, Image as ImageIcon, ShieldAlert } from "lucide-react";
+import { Sliders, X, Check, RefreshCcw, RotateCw, Sparkles, Upload, Zap, Image as ImageIcon, ShieldAlert, Download } from "lucide-react";
 import { nanoBananaImageAdapter } from "../lib/providers/nanobanana";
+import { downloadPortrait } from "../lib/portraitDownload";
 
 interface ImageEditorModalProps {
   imageUrl: string;
@@ -46,6 +47,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [previewSrc, setPreviewSrc] = useState<string>(imageUrl);
+  const [downloadError, setDownloadError] = useState("");
 
   // Apply visual adjustments to canvas
   const applyFilters = () => {
@@ -598,6 +600,21 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
             Cancel
           </button>
           <div className="flex items-center gap-3">
+            {downloadError ? (
+              <span className="text-xs text-amber-300" role="status">{downloadError}</span>
+            ) : null}
+            <button
+              onClick={() => {
+                setDownloadError("");
+                void downloadPortrait(previewSrc || synthesizedImage || imageUrl, characterName).catch((error: unknown) => {
+                  setDownloadError(error instanceof Error ? error.message : "Portrait download failed.");
+                });
+              }}
+              className="px-4 py-2.5 bg-stone-900 hover:bg-stone-800 text-stone-200 border border-stone-700 rounded-xl text-xs font-bold transition-all flex items-center gap-2"
+            >
+              <Download className="w-4 h-4" />
+              <span>Download Portrait</span>
+            </button>
             <button
               onClick={handleCommitToCodex}
               className="px-6 py-2.5 bg-amber-500 hover:bg-amber-400 text-stone-950 rounded-xl text-xs font-extrabold transition-all shadow-lg flex items-center gap-2"

@@ -42,19 +42,25 @@ export default function CodexFinalizer({ sheet, portraitUrl, sourceKey = "curren
   const [artifact, setArtifact] = useState<CodexSnapshot>(() => openPreview(sheet, portraitUrl, sourceKey));
   const [portraitBroken, setPortraitBroken] = useState(false);
   const [exportNote, setExportNote] = useState("");
+  const [exporting, setExporting] = useState(false);
   const plateRef = useRef<HTMLElement>(null);
   const locked = artifact.snapshotId !== "draft";
   const skin = codexStyleById(artifact.styleId);
   const publish = async (next: CodexSnapshot) => {
     setArtifact(next);
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 5_000);
     try {
       await fetch("/api/codex/snapshots", {
         method: "POST",
         headers: withWvsApiHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify(next),
+        signal: controller.signal,
       });
     } catch {
       /* local revision remains the artifact */
+    } finally {
+      window.clearTimeout(timer);
     }
   };
 
@@ -64,34 +70,76 @@ export default function CodexFinalizer({ sheet, portraitUrl, sourceKey = "curren
     setExportNote("");
   };
 
-  const confirm = () => {
-    if (locked) return;
-    void mintSnapshot({
+  const ensureLockedSnapshot = async (): Promise<CodexSnapshot> => {
+    if (locked) return artifact;
+    const minted = await mintSnapshot({
       sheet: artifact.character,
       portraitUrl: artifact.assets.portrait.url,
       styleId: artifact.styleId,
       pageSize: artifact.pageSize,
       sourceKey: artifact.sourceKey,
-    }).then(publish);
+    });
+    await publish(minted);
+    return minted;
+  };
+
+  const confirm = () => {
+    if (locked || exporting) return;
+    setExporting(true);
+    setExportNote("Locking snapshot…");
+    void ensureLockedSnapshot()
+      .then(() => setExportNote(""))
+      .catch(() => setExportNote("Snapshot lock failed. Your draft plate is unchanged."))
+      .finally(() => setExporting(false));
   };
 
   const exportJson = () => {
-    if (!locked) return;
-    exportSnapshotJson(artifact);
+    if (exporting) return;
+    setExporting(true);
+    setExportNote(locked ? "Preparing JSON…" : "Locking snapshot and preparing JSON…");
+    void ensureLockedSnapshot()
+      .then((snapshot) => {
+        exportSnapshotJson(snapshot);
+        setExportNote("JSON export downloaded.");
+      })
+      .catch(() => setExportNote("JSON export failed. Your draft plate is unchanged."))
+      .finally(() => setExporting(false));
   };
 
   const exportPng = () => {
-    if (!locked || !plateRef.current) return;
-    setExportNote("");
-    void exportSnapshotPng(plateRef.current, artifact).catch(() => {
-      setExportNote("PNG export failed. Print PDF still uses this plate.");
-    });
+    if (exporting) return;
+    if (!plateRef.current) {
+      setExportNote("PNG export failed: the codex plate is not ready yet.");
+      return;
+    }
+    const plate = plateRef.current;
+    setExporting(true);
+    setExportNote(locked ? "Rendering PNG…" : "Locking snapshot and rendering PNG…");
+    void ensureLockedSnapshot()
+      .then((snapshot) => exportSnapshotPng(plate, snapshot))
+      .then(() => setExportNote("PNG export downloaded."))
+      .catch((error: unknown) => {
+        setExportNote(
+          error instanceof Error
+            ? `${error.message} Print PDF still uses this plate.`
+            : "PNG export failed. Print PDF still uses this plate."
+        );
+      })
+      .finally(() => setExporting(false));
   };
 
   const exportPdf = () => {
-    if (!locked) return;
-    armPdfTitle(artifact);
-    exportSnapshotPdf();
+    if (exporting) return;
+    setExporting(true);
+    setExportNote(locked ? "Opening print dialog…" : "Locking snapshot and opening print dialog…");
+    void ensureLockedSnapshot()
+      .then((snapshot) => {
+        armPdfTitle(snapshot);
+        exportSnapshotPdf();
+        setExportNote("");
+      })
+      .catch(() => setExportNote("Print PDF failed to open. Your draft plate is unchanged."))
+      .finally(() => setExporting(false));
   };
 
   return (
@@ -109,11 +157,11 @@ export default function CodexFinalizer({ sheet, portraitUrl, sourceKey = "curren
         {locked ? (
           <span className="codex-lock" data-codex-revision={artifact.revision}>Revision {artifact.revision} · finalized {artifact.createdAt.slice(0, 10)}</span>
         ) : (
-          <button type="button" onClick={confirm}>Lock snapshot</button>
+          <button type="button" onClick={confirm} disabled={exporting}>Lock snapshot</button>
         )}
-        <button type="button" onClick={exportJson} disabled={!locked}>Export JSON</button>
-        <button type="button" onClick={exportPng} disabled={!locked}>Export PNG</button>
-        <button type="button" onClick={exportPdf} disabled={!locked}>Print PDF</button>
+        <button type="button" onClick={exportJson} disabled={exporting}>Export JSON</button>
+        <button type="button" onClick={exportPng} disabled={exporting}>{exporting ? "Working…" : "Export PNG"}</button>
+        <button type="button" onClick={exportPdf} disabled={exporting}>Print PDF</button>
         {locked ? (
           <label className="codex-lock">
             Revisions

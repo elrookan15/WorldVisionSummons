@@ -84,7 +84,8 @@ describe("codex finalizer page", () => {
     expect(bottom).toContain('data-codex-zone="heraldry"');
     expect(bottom).not.toContain("The grave choir");
     expect(html).toContain("Export PNG");
-    expect(html).toContain("disabled=\"\"");
+    expect(html).toContain("Print PDF");
+    expect(html).not.toContain("disabled=\"\"");
   });
 
   it("sizes the shared plate raster at 300 DPI", () => {

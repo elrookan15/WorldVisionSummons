@@ -36,6 +36,7 @@ import { CANONICAL_SHEET_STYLES, canonicalizeSheetStyle, themeIdForStyle } from 
 import { sheetPageBackgroundCssVars } from "./lib/sheetPageBackgrounds";
 import { clampResource, mapGeneratedSheetToUi, mergeImportedSheet, portraitPromptContext, UiSheetData } from "./lib/sheetMapper";
 import { buildProceduralPortrait } from "./lib/portraitFallback";
+import { downloadPortrait } from "./lib/portraitDownload";
 import {
   CodexEntry,
   deleteCodexEntry,
@@ -1545,10 +1546,11 @@ export default function App() {
               </button>
 
               <button
-                onClick={() => window.print()}
-                className="no-print shrink-0 flex items-center gap-1.5 px-2.5 sm:px-4 h-8 sm:h-9 rounded-full font-bold shadow-md transition hover:opacity-90"
+                onClick={() => setShowCodexPage(true)}
+                disabled={!codexReady(sheetData as UiSheetData).ok}
+                className="no-print shrink-0 flex items-center gap-1.5 px-2.5 sm:px-4 h-8 sm:h-9 rounded-full font-bold shadow-md transition hover:opacity-90 disabled:opacity-50"
                 style={{ backgroundColor: c.accent, color: c.accentText }}
-                title="Export / Print"
+                title={codexReady(sheetData as UiSheetData).ok ? "Open the print-ready Codex export page" : "Name and class are required before export"}
                 aria-label="Export / Print"
               >
                 <Download className="w-3.5 h-3.5 shrink-0" />
@@ -2190,6 +2192,19 @@ export default function App() {
                       style={{ borderColor: c.borderStrong, color: c.accent, backgroundColor: c.bg2 }}
                     >
                       Edit
+                    </button>
+                    <button
+                      onClick={() => {
+                        void downloadPortrait(portraitSrc, sheetData.name).catch((error: unknown) => {
+                          setImageError(error instanceof Error ? error.message : "Portrait download failed.");
+                        });
+                      }}
+                      className="mono text-[9px] px-2 py-0.5 rounded border transition hover:opacity-80 flex items-center gap-1"
+                      style={{ borderColor: c.borderStrong, color: c.accent, backgroundColor: c.bg2 }}
+                      title="Download the current hero portrait as an image file"
+                    >
+                      <Download className="w-3 h-3" />
+                      <span>Download Portrait</span>
                     </button>
                   </div>
                 </div>

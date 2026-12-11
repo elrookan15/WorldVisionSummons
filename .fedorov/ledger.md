@@ -380,3 +380,17 @@
 - Residual Risk: Blend opacity is eye-tuned; extreme custom theme colors could shift perceived contrast on non-card text.
 - Recurrence Count: 2
 - Status: Active
+
+## [2026-12-11] Sheet placeholders, positional equipment, export hang, missing portrait download
+- Category: generation-mapping-export
+- Persona: frontend/integration
+- File(s): server.ts, src/types.ts, src/lib/sheetMapper.ts, src/lib/prompts/generators.ts, src/lib/codexRaster.ts, src/lib/codex/export.ts, src/lib/portraitDownload.ts, src/components/CodexFinalizer.tsx, src/components/ImageEditorModal.tsx, src/App.tsx, src/__tests__/sheetMapper.test.ts, src/__tests__/exportFlaws.test.ts
+- Root Cause: Generation schema omitted race/age/gender/eyes/hair/skin/scars/clothing/voice/posture, so the mapper hardcoded placeholders; equipment was classified by comma-list position with invented labels; supplied inventory could be padded by prompt/fallback; header Export/Print printed the whole interactive app; Codex PNG rasterization had cache-busting and no timeout; finalizer exports stayed disabled until manual snapshot lock; hero portrait had no download path.
+- Patch: Extend schema/prompt and mapper with identity/physical fields plus conservative lore extraction; classify equipment by item keywords; echo supplied inventory exactly in prompt and server response, and stop fallback padding; route header Export/Print to the print-ready Codex finalizer; auto-lock on finalizer export with busy/error status; bound PNG rasterization at 20s with cacheBust disabled; delay blob URL revocation; add portrait download in Hero Portrait and Portrait Studio.
+- Red Test: New sheetMapper/exportFlaws suites failed 8/8 before the patch, including rasterization hanging past the test timeout.
+- Green Test: Targeted Vitest suites pass after the patch; full test/lint/build evidence is recorded in the draft PR.
+- Regression Guard: `src/__tests__/sheetMapper.test.ts` and `src/__tests__/exportFlaws.test.ts` cover identity mapping, lore fallback, keyword equipment classification, no invented labels, inventory fidelity contract, raster timeout, portrait download target, export routing, and finalizer auto-lock.
+- Residual Risk: Live Gemini field quality and real browser print/PNG behavior still need deployed/manual verification; keyword classification can misclassify unusually named items, but preserves them as utility gear rather than inventing consumables/relics.
+- Risk: Medium — export entry point now opens the Codex finalizer instead of printing the whole app, and finalizer export auto-locks a snapshot revision.
+- Recurrence Count: 1
+- Status: Active

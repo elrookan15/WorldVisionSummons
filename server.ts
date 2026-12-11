@@ -88,6 +88,8 @@ function portraitContextFromBody(body: any) {
     height: ctx.physical?.height || "6'0\"",
     build: ctx.physical?.build || "Athletic",
     feature: ctx.physical?.distinguishing_feature || ctx.physical?.marks || "",
+    physical: ctx.physical || {},
+    overview: ctx.overview || {},
     inventory: ctx.inventory_items || ctx.equipment?.items || ctx.equipment?.primaryWeapon || "",
   };
 }
@@ -118,9 +120,6 @@ function generateFallbackSheet(params: {
   const rawItems = params.inventory_items?.trim() || 
     "Runebound Broadsword,Tarnished Iron Shield,Vial of Starlight Tears,Magitech Compass,Engraved Leather Journal,Spare Aether Cells,Shattered Amulet Fragment,Worn Traveling Cloak";
   const itemsList = rawItems.split(",").map(i => i.trim()).filter(Boolean);
-  while (itemsList.length < 8) {
-    itemsList.push(`Relic of the ${style} Era #${itemsList.length + 1}`);
-  }
 
   const levelNum = parseInt(String(params.character_level)) || 5;
 
@@ -135,7 +134,17 @@ function generateFallbackSheet(params: {
         height: style.includes("Cyberpunk") ? "5'10\"" : "6'2\"",
         weight: style.includes("Cyberpunk") ? "165 lbs" : "210 lbs",
         build: style.includes("Cyberpunk") ? "Wiry and augmented" : "Imposing and armored",
-        distinguishing_feature: "Fading ritual scar across the left ocular ridge"
+        distinguishing_feature: "Fading ritual scar across the left ocular ridge",
+        race: "",
+        age: "",
+        gender: "",
+        eyes: "",
+        hair: "",
+        skin: "",
+        scars: "",
+        clothing: "",
+        voice: "",
+        posture: ""
       }
     },
     signature_attributes: {
@@ -190,6 +199,8 @@ app.post("/api/generate-sheet", ...geminiProxyGate, async (req, res) => {
       return res.json(fallbackResult);
     }
 
+    const suppliedInventory = typeof inventory_items === "string" ? inventory_items.trim() : "";
+
     // User turn: JSON schema + params. System: Arch-Chronologer voice (FEDOROV_AI).
     // Does not replace C-TRACES chat; does not override FEDOROV type/security gates.
     const prompt = `WORLDVISION SUMMONS sheet generation task (FEDOROV engineering owns schema fidelity).
@@ -197,9 +208,16 @@ Generate a complete RPG character sheet JSON payload based on these parameters:
 - Character Name: ${character_name || "(Inquire/Infer)"}
 - Character Class: ${character_class || "(Inquire/Infer)"}
 - Character Lore: ${character_lore || "(Inquire/Infer 2-3 sentences)"}
-- Inventory Items: ${inventory_items || "(Inquire/Infer 8-12 items)"}
+- Inventory Items: ${suppliedInventory || "(Inquire/Infer 8-12 items)"}
 - Sheet Style: ${style}
 - Character Level / Tier: ${character_level || "5 (Standard)"}
+
+Identity and inventory fidelity rules:
+- Extract race, age, gender, eyes, hair, skin, scars, clothing, voice, and posture from the supplied lore and class whenever they are stated or directly implied. Infer only details the lore leaves open, and never contradict supplied lore.
+- Use an empty string for any identity or physical detail that cannot be determined. Never output placeholder values such as "Generated Entity", "Timeless", "Various", "Inferred from lore", or "Coordinated with style".
+${suppliedInventory
+  ? "- Inventory was supplied: character_data.inventory_items MUST echo exactly the supplied items, with the same count, order, and spelling. Do not add, remove, rename, split, or pad items."
+  : "- Inventory was not supplied: infer 8-12 genre-appropriate items."}
 
 You MUST output ONLY valid JSON matching this exact structure with no extra markdown blocks or conversational text:
 {
@@ -207,13 +225,23 @@ You MUST output ONLY valid JSON matching this exact structure with no extra mark
     "character_name": "string",
     "character_class": "string",
     "character_lore": "string (2-3 sentences)",
-    "inventory_items": "string (comma-separated 8-12 items)",
+    "inventory_items": "string (comma-separated items; exact supplied inventory when provided, otherwise 8-12 inferred items)",
     "sheet_style": "${style}",
     "physical_attributes": {
       "height": "string (X'X\")",
       "weight": "string (XXX lbs)",
       "build": "string",
-      "distinguishing_feature": "string"
+      "distinguishing_feature": "string",
+      "race": "string (empty if undetermined)",
+      "age": "string (empty if undetermined)",
+      "gender": "string (empty if undetermined)",
+      "eyes": "string (empty if undetermined)",
+      "hair": "string (empty if undetermined)",
+      "skin": "string (empty if undetermined)",
+      "scars": "string (empty if undetermined)",
+      "clothing": "string (empty if undetermined)",
+      "voice": "string (empty if undetermined)",
+      "posture": "string (empty if undetermined)"
     }
   },
   "signature_attributes": {
@@ -289,6 +317,12 @@ You MUST output ONLY valid JSON matching this exact structure with no extra mark
     if (!parsed) {
       throw new Error("Failed to parse JSON from Gemini response");
     }
+    if (suppliedInventory) {
+      const characterData = parsed.character_data;
+      if (characterData && typeof characterData === "object" && !Array.isArray(characterData)) {
+        (characterData as Record<string, unknown>).inventory_items = suppliedInventory;
+      }
+    }
     return res.json(parsed);
   } catch (error: any) {
     console.error("Gemini Generation Error:", error);
@@ -344,10 +378,12 @@ const handleImageGeneration = async (req: express.Request, res: express.Response
     sheet_style: ctx.style,
     inventory_items: ctx.inventory,
     physical: {
+      ...ctx.physical,
       height: ctx.height,
       build: ctx.build,
       distinguishing_feature: ctx.feature,
     },
+    overview: ctx.overview,
   }, ctx.style);
 
   const qualityDirective = [
