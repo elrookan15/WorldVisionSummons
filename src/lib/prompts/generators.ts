@@ -234,6 +234,16 @@ export function compilePortraitPrompt(char: any, overrideStyle?: string): string
   const weight = char.physical?.weight || "180 lbs";
   const build = char.physical?.build || "Athletic";
   const feat = char.physical?.distinguishing_feature || char.physical?.marks || "weathered battle marks";
+  const identity = [
+    char.physical?.race || char.overview?.race,
+    char.physical?.gender || char.overview?.gender,
+    char.physical?.age || char.overview?.age,
+    char.physical?.eyes ? `${char.physical.eyes} eyes` : "",
+    char.physical?.hair ? `${char.physical.hair} hair` : "",
+    char.physical?.skin ? `${char.physical.skin} skin` : "",
+    char.physical?.scars,
+    char.physical?.clothing ? `wearing ${char.physical.clothing}` : "",
+  ].map((value) => esc(String(value || ""))).filter(Boolean).join(", ");
 
   const negative = [
     "cropped feet", "out of frame head", "cut-off boots", "extra arms",
@@ -247,7 +257,7 @@ export function compilePortraitPrompt(char: any, overrideStyle?: string): string
 This is a finished tabletop RPG visual-codex illustration, not a collage and not a UI mockup.
 Lore Context: ${lore}
 Primary Focus & Weapon: Wielding ${primaryWeapon}, integrated organically with character stance and posture.
-Anatomy & Physical Grounds: Anatomically correct adult human proportions, grounded stance, boots planted, zero cropping at feet or head. Physical profile: Height ${height}, weight ${weight}, ${build} build, distinguishing feature: ${feat}.
+Anatomy & Physical Grounds: Anatomically correct adult proportions for the character's stated lineage, grounded stance, boots planted, zero cropping at feet or head. Physical profile: Height ${height}, weight ${weight}, ${build} build, distinguishing feature: ${feat}.${identity ? ` Identity details: ${identity}.` : ""}
 Atmospheric Matrix: ${matrix.palette}
 Lighting & Shadows: ${matrix.lighting}
 Render Fidelity: Award-winning concept art, 2K resolution, sharp focus, rich material textures, volumetric atmosphere, cinematic color grading, octane-render realism with painterly costume detail.
