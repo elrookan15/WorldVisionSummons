@@ -394,3 +394,31 @@
 - Risk: Medium — export entry point now opens the Codex finalizer instead of printing the whole app, and finalizer export auto-locks a snapshot revision.
 - Recurrence Count: 1
 - Status: Active
+
+## [2026-12-11] Equipment slot duplication + finalizer sigil instead of portrait
+- Category: generation-mapping-export
+- Persona: frontend/integration
+- File(s): src/App.tsx, src/lib/equipmentSlots.ts, src/lib/codex/finalizer.ts, src/components/CodexFinalizer.tsx, src/__tests__/equipmentDuplication.test.ts
+- Root Cause: Sheet equipment slots rendered with fallbackKey — secondaryFocus fell back to aggregate `weapons`, consumables/relics/utility fell back to aggregate `items` (full inventory) — so empty categories duplicated other slots (live Teasothwen verification). Separately, pinPortrait dropped data-URL portraits over 350k chars; generated portraits are multi-megabyte, so the finalizer plate showed the sigil placeholder.
+- Patch: Slots render only their own classified items via equipmentSlotValue (empty stays empty, each item in exactly one slot); pinPortraitDownscaled downscales oversized data-URL portraits (max 1024px, JPEG quality/scale steps) to fit the snapshot cap, wired into the finalizer draft plate and snapshot lock; locked revisions keep their own pinned portrait.
+- Red Test: equipmentDuplication suite failed before the patch (missing equipmentSlots module / pinPortraitDownscaled; App.tsx still contained fallbackKey).
+- Green Test: Targeted suite 7/7 after patch; full test/lint/build evidence in draft PR.
+- Regression Guard: src/__tests__/equipmentDuplication.test.ts covers the exact live Teasothwen inventory, one-slot-per-item, genuine secondary/consumable/relic placement, no fallbackKey in App.tsx, oversized-portrait downscale to cap, pass-through cases, finalizer wiring.
+- Residual Risk: Downscale runs in-browser (Image/canvas) — unit-tested with injected deps; real PNG export including the portrait needs deployed/manual verification. Legacy sheets whose equipment only has aggregate items/weapons will show empty slots until regenerated/imported (classifier runs on generation/import).
+- Risk: Low-medium — display-only slot change; portrait downscale is additive with sigil fallback preserved on decode failure.
+- Recurrence Count: 1
+- Status: Active
+
+## [2026-12-11] Full-width dragon banner replaces centered square hero plate
+- Category: brand-ui
+- Persona: frontend
+- File(s): src/components/BrandHeroBanner.tsx, public/brand/worldvision-summons-banner.svg
+- Root Cause: Hero rendered the square logo as a centered object-contain plate over a blurred backdrop; Jonathan wants the artwork stretching across the entire top of the page, with new approved wide art (yellow/orange vampire spirit beside the angel, white spectral dragons in the smoke on both sides).
+- Patch: New 2736x912 (3:1) banner asset: WebP (732KB) embedded as base64 inside an SVG text file (~976KB) because the GitHub connector cannot push binary files (UTF-8 snapshot only, no blob API, no git push auth) — replace with a plain .webp via direct git commit when convenient and update BANNER_SRC; onError fallback is the existing square logo WebP; BrandHeroBanner now renders it edge-to-edge full-viewport-width with object-cover, height clamp(200px, 33.333vw, 520px), object-position 50% 38% so title/figures survive ultrawide and mobile crops; parallax (overscaled) and reduced-motion behavior preserved; theme glow + top/bottom page blends retained. Square logo assets, favicons, and OG image untouched.
+- Red Test: N/A — approved art/layout change, no prior failing test; no existing BrandHeroBanner tests.
+- Green Test: Full test/lint/build evidence in draft PR #29.
+- Regression Guard: Existing suites unchanged; productionServer brand-asset serving test still covers /brand/* static files.
+- Residual Risk: Exact crop on ultrawide/mobile needs deployed visual check; Base64-in-SVG asset is ~976KB and relies on browser support for data-URI images inside SVG-as-img (universal in modern browsers); verify visually after deploy.
+- Risk: Low — presentational component + additive assets; no data/API change.
+- Recurrence Count: 1
+- Status: Active
