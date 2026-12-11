@@ -37,6 +37,7 @@ import { sheetPageBackgroundCssVars } from "./lib/sheetPageBackgrounds";
 import { clampResource, mapGeneratedSheetToUi, mergeImportedSheet, portraitPromptContext, UiSheetData } from "./lib/sheetMapper";
 import { buildProceduralPortrait } from "./lib/portraitFallback";
 import { downloadPortrait } from "./lib/portraitDownload";
+import { equipmentSlotValue, type EquipmentSlotKey } from "./lib/equipmentSlots";
 import {
   CodexEntry,
   deleteCodexEntry,
@@ -2409,17 +2410,17 @@ export default function App() {
           <section ref={(el) => { sectionRefs.current.equipment = el; }} id="equipment" className="sheet-page sheet-page--equipment scroll-mt-[88px]">
             <SectionHeader k="05" title="Equipment & Inventory Architecture" subtitle="Loadout slots — weapons, foci, armor, kits, and relics" c={c} currentTheme={currentTheme} />
             <div className="gear-grid">
-              {[
-                { k: "primaryWeapon", fallbackKey: "weapons", label: "Primary Weapons & Catalysts", icon: Sword, desc: "Main offensive arms, staves, or focus implements" },
-                { k: "secondaryFocus", fallbackKey: "weapons", label: "Secondary Foci & Off-Hand", icon: Zap, desc: "Shields, spell foci, parrying daggers, or sidearms" },
-                { k: "armor", fallbackKey: "armor", label: "Armor, Robes & Chassis", icon: Shield, desc: "Body protection, defensive apparel, or reinforced weave" },
-                { k: "utilityTools", fallbackKey: "items", label: "Utility Tools & Field Kits", icon: Cog, desc: "Lockpicks, climbing gear, alchemical apparatus, or kits" },
-                { k: "consumables", fallbackKey: "items", label: "Consumables & Elixirs", icon: Beaker, desc: "Potions, serums, rations, ammo, or field bandages" },
-                { k: "relics", fallbackKey: "items", label: "Relics & Quest Artifacts", icon: Scroll, desc: "Attuned magical items, ancient sigils, or lore charms" },
-                { k: "currency", fallbackKey: "currency", label: "Currency, Barter & Debts", icon: BookMarked, desc: "Coins, credits, soul gems, promissory notes, or debts" }
-              ].map((item, i) => {
+              {([
+                { k: "primaryWeapon", label: "Primary Weapons & Catalysts", icon: Sword, desc: "Main offensive arms, staves, or focus implements" },
+                { k: "secondaryFocus", label: "Secondary Foci & Off-Hand", icon: Zap, desc: "Shields, spell foci, parrying daggers, or sidearms" },
+                { k: "armor", label: "Armor, Robes & Chassis", icon: Shield, desc: "Body protection, defensive apparel, or reinforced weave" },
+                { k: "utilityTools", label: "Utility Tools & Field Kits", icon: Cog, desc: "Lockpicks, climbing gear, alchemical apparatus, or kits" },
+                { k: "consumables", label: "Consumables & Elixirs", icon: Beaker, desc: "Potions, serums, rations, ammo, or field bandages" },
+                { k: "relics", label: "Relics & Quest Artifacts", icon: Scroll, desc: "Attuned magical items, ancient sigils, or lore charms" },
+                { k: "currency", label: "Currency, Barter & Debts", icon: BookMarked, desc: "Coins, credits, soul gems, promissory notes, or debts" }
+              ] as Array<{ k: EquipmentSlotKey; label: string; icon: typeof Sword; desc: string }>).map((item, i) => {
                 let IconC = item.icon;
-                const val = (sheetData.equipment as any)[item.k] || (item.fallbackKey ? (sheetData.equipment as any)[item.fallbackKey] : "") || "";
+                const val = equipmentSlotValue(sheetData.equipment, item.k);
                 return (
                   <div key={item.k} className="gear-slot sheet-card border p-5 flex flex-col justify-between" style={{ backgroundColor: c.card, borderColor: c.border }}>
                     <span className="slot-index" style={{ color: i % 2 === 0 ? c.accent : c.clash, fontFamily: currentTheme.fonts.display }}>{String(i + 1).padStart(2, "0")}</span>
