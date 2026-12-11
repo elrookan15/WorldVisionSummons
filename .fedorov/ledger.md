@@ -408,3 +408,17 @@
 - Risk: Low-medium — display-only slot change; portrait downscale is additive with sigil fallback preserved on decode failure.
 - Recurrence Count: 1
 - Status: Active
+
+## [2026-12-11] Full-width dragon banner replaces centered square hero plate
+- Category: brand-ui
+- Persona: frontend
+- File(s): src/components/BrandHeroBanner.tsx, public/brand/worldvision-summons-banner.svg
+- Root Cause: Hero rendered the square logo as a centered object-contain plate over a blurred backdrop; Jonathan wants the artwork stretching across the entire top of the page, with new approved wide art (yellow/orange vampire spirit beside the angel, white spectral dragons in the smoke on both sides).
+- Patch: New 2736x912 (3:1) banner asset: WebP (732KB) embedded as base64 inside an SVG text file (~976KB) because the GitHub connector cannot push binary files (UTF-8 snapshot only, no blob API, no git push auth) — replace with a plain .webp via direct git commit when convenient and update BANNER_SRC; onError fallback is the existing square logo WebP; BrandHeroBanner now renders it edge-to-edge full-viewport-width with object-cover, height clamp(200px, 33.333vw, 520px), object-position 50% 38% so title/figures survive ultrawide and mobile crops; parallax (overscaled) and reduced-motion behavior preserved; theme glow + top/bottom page blends retained. Square logo assets, favicons, and OG image untouched.
+- Red Test: N/A — approved art/layout change, no prior failing test; no existing BrandHeroBanner tests.
+- Green Test: Full test/lint/build evidence in draft PR #29.
+- Regression Guard: Existing suites unchanged; productionServer brand-asset serving test still covers /brand/* static files.
+- Residual Risk: Exact crop on ultrawide/mobile needs deployed visual check; Base64-in-SVG asset is ~976KB and relies on browser support for data-URI images inside SVG-as-img (universal in modern browsers); verify visually after deploy.
+- Risk: Low — presentational component + additive assets; no data/API change.
+- Recurrence Count: 1
+- Status: Active
