@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { UiSheetData } from "../lib/sheetMapper";
 import CodexPage from "./CodexPage";
 import {
@@ -7,7 +7,7 @@ import {
   defaultCodexStyleForGenre,
   type CodexStyleId,
 } from "../lib/codexStyles";
-import { listSnapshots, mintSnapshot, normalizeSheet, pinPortrait, type CodexSnapshot } from "../lib/codex/finalizer";
+import { listSnapshots, mintSnapshot, normalizeSheet, pinPortrait, pinPortraitDownscaled, type CodexSnapshot } from "../lib/codex/finalizer";
 import { armPdfTitle, exportSnapshotJson, exportSnapshotPdf, exportSnapshotPng } from "../lib/codex/export";
 import { withWvsApiHeaders } from "../lib/apiClientHeaders";
 import "../codex-finalizer.css";
@@ -41,6 +41,22 @@ function openPreview(sheet: UiSheetData, portraitUrl: string | null, sourceKey: 
 export default function CodexFinalizer({ sheet, portraitUrl, sourceKey = "current", onClose }: CodexFinalizerProps) {
   const [artifact, setArtifact] = useState<CodexSnapshot>(() => openPreview(sheet, portraitUrl, sourceKey));
   const [portraitBroken, setPortraitBroken] = useState(false);
+  // Generated portraits exceed the snapshot pin cap; downscale so the plate
+  // shows the hero portrait instead of the sigil placeholder.
+  const [livePortrait, setLivePortrait] = useState<string | null>(() => pinPortrait(portraitUrl));
+  const livePortraitPromise = useRef<Promise<string | null> | null>(null);
+  useEffect(() => {
+    if (pinPortrait(portraitUrl) || !portraitUrl) return;
+    let cancelled = false;
+    const pending = pinPortraitDownscaled(portraitUrl);
+    livePortraitPromise.current = pending;
+    void pending.then((pinned) => {
+      if (!cancelled && pinned) setLivePortrait(pinned);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [portraitUrl]);
   const [exportNote, setExportNote] = useState("");
   const [exporting, setExporting] = useState(false);
   const plateRef = useRef<HTMLElement>(null);
@@ -72,9 +88,11 @@ export default function CodexFinalizer({ sheet, portraitUrl, sourceKey = "curren
 
   const ensureLockedSnapshot = async (): Promise<CodexSnapshot> => {
     if (locked) return artifact;
+    const pinnedPortrait =
+      livePortrait ?? (await livePortraitPromise.current) ?? artifact.assets.portrait.url;
     const minted = await mintSnapshot({
       sheet: artifact.character,
-      portraitUrl: artifact.assets.portrait.url,
+      portraitUrl: pinnedPortrait,
       styleId: artifact.styleId,
       pageSize: artifact.pageSize,
       sourceKey: artifact.sourceKey,
@@ -204,7 +222,13 @@ export default function CodexFinalizer({ sheet, portraitUrl, sourceKey = "curren
       <CodexPage
         snapshot={artifact}
         plateRef={plateRef}
-        portraitUrl={portraitBroken ? null : artifact.assets.portrait.url}
+        portraitUrl={
+          portraitBroken
+            ? null
+            : locked
+              ? artifact.assets.portrait.url
+              : (livePortrait ?? artifact.assets.portrait.url)
+        }
         onPortraitError={() => setPortraitBroken(true)}
       />
     </div>

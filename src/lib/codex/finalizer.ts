@@ -57,6 +57,71 @@ export function pinPortrait(url: string | null | undefined): string | null {
   return url;
 }
 
+export type PortraitImageSize = { width: number; height: number };
+
+export type PinPortraitDeps = {
+  loadImage: (url: string) => Promise<PortraitImageSize & { source?: CanvasImageSource }>;
+  renderJpeg: (
+    image: PortraitImageSize & { source?: CanvasImageSource },
+    width: number,
+    height: number,
+    quality: number
+  ) => string;
+};
+
+const defaultPinDeps: PinPortraitDeps = {
+  loadImage: (url) =>
+    new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () =>
+        resolve({ width: img.naturalWidth, height: img.naturalHeight, source: img });
+      img.onerror = () => reject(new Error("portrait image failed to load"));
+      img.src = url;
+    }),
+  renderJpeg: (image, width, height, quality) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx || !image.source) throw new Error("portrait canvas unavailable");
+    ctx.drawImage(image.source, 0, 0, width, height);
+    return canvas.toDataURL("image/jpeg", quality);
+  },
+};
+
+/**
+ * Pin a portrait for the finalizer plate/snapshot. Generated portraits are
+ * multi-megabyte data URLs, far over the snapshot-store cap, so pinPortrait
+ * alone dropped them and the plate showed the sigil placeholder instead of
+ * the hero portrait (live verification, Dec 11, 2026). Downscale oversized
+ * data URLs to fit the cap; remote URLs and small data URLs pass through.
+ * Returns null only when there is no portrait or it cannot be decoded.
+ */
+export async function pinPortraitDownscaled(
+  url: string | null | undefined,
+  deps: PinPortraitDeps = defaultPinDeps
+): Promise<string | null> {
+  const pinned = pinPortrait(url);
+  if (pinned || !url) return pinned;
+  try {
+    const image = await deps.loadImage(url);
+    if (!image.width || !image.height) return null;
+    let scale = Math.min(1, 1024 / Math.max(image.width, image.height));
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      const width = Math.max(1, Math.round(image.width * scale));
+      const height = Math.max(1, Math.round(image.height * scale));
+      for (const quality of [0.85, 0.7, 0.55]) {
+        const rendered = deps.renderJpeg(image, width, height, quality);
+        if (rendered.length <= MAX_PORTRAIT_CHARS) return rendered;
+      }
+      scale *= 0.7;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export async function hashSheet(sheet: UiSheetData): Promise<string> {
   const payload = JSON.stringify(normalizeSheet(sheet));
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(payload));
