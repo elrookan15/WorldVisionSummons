@@ -1,0 +1,96 @@
+// Phase A3/A4/A6 — portrait variant, framing, and style presets.
+// Pure data + prompt composition so it is unit-testable without the UI.
+
+export type FramingId = "bust" | "full-body" | "square" | "wide";
+export type StylePresetId = "none" | "painterly" | "anime" | "pixel" | "photoreal" | "ink" | "mini-3d";
+export type VariantId = "pose" | "expression" | "outfit" | "scene" | "turnaround";
+
+export interface FramingPreset {
+  id: FramingId;
+  label: string;
+  aspectRatio: string;
+  prompt: string;
+}
+
+export const FRAMING_PRESETS: FramingPreset[] = [
+  { id: "bust", label: "Bust 3:4", aspectRatio: "3:4", prompt: "bust portrait, head and shoulders, face clearly visible" },
+  { id: "full-body", label: "Full body 2:3", aspectRatio: "2:3", prompt: "full-body shot, entire figure head to feet, standing pose" },
+  { id: "square", label: "Square 1:1", aspectRatio: "1:1", prompt: "square composition, centered subject, headroom balanced" },
+  { id: "wide", label: "Wide 16:9", aspectRatio: "16:9", prompt: "wide cinematic composition, subject in environment, landscape framing" },
+];
+
+export interface StylePreset {
+  id: StylePresetId;
+  label: string;
+  prompt: string;
+}
+
+export const STYLE_PRESETS: StylePreset[] = [
+  { id: "none", label: "Codex default", prompt: "" },
+  { id: "painterly", label: "Painterly", prompt: "oil painting, visible brushwork, impasto highlights, classical portrait lighting" },
+  { id: "anime", label: "Anime", prompt: "anime key visual, cel shading, clean lineart, vibrant color" },
+  { id: "pixel", label: "Pixel", prompt: "16-bit pixel art sprite, limited palette, crisp pixels, retro RPG portrait" },
+  { id: "photoreal", label: "Photoreal", prompt: "photorealistic, 85mm lens, natural skin texture, studio lighting" },
+  { id: "ink", label: "Ink", prompt: "black ink illustration, cross-hatching, high contrast, minimal color wash" },
+  { id: "mini-3d", label: "3D mini", prompt: "painted tabletop miniature on a round base, studio product photo, dramatic rim light" },
+];
+
+export interface VariantPreset {
+  id: VariantId;
+  label: string;
+  aspectRatio: string;
+  prompt: string;
+}
+
+const IDENTITY = "Keep the exact same character identity, face, hair, and signature gear as the reference image.";
+
+export const VARIANT_PRESETS: VariantPreset[] = [
+  { id: "pose", label: "New pose", aspectRatio: "3:4", prompt: `${IDENTITY} Change only the pose to a dynamic action stance.` },
+  { id: "expression", label: "Expression", aspectRatio: "3:4", prompt: `${IDENTITY} Change only the facial expression to determined and battle-ready.` },
+  { id: "outfit", label: "Outfit", aspectRatio: "2:3", prompt: `${IDENTITY} Change only the outfit to formal ceremonial attire fitting their faction.` },
+  { id: "scene", label: "Scene", aspectRatio: "16:9", prompt: `${IDENTITY} Place the character in a dramatic environment scene that fits their story.` },
+  { id: "turnaround", label: "Turnaround", aspectRatio: "16:9", prompt: `${IDENTITY} Character turnaround sheet: front view, side view, and back view of the same character in a row on a plain background, consistent proportions and outfit.` },
+];
+
+export function framingById(id: FramingId): FramingPreset {
+  return FRAMING_PRESETS.find((f) => f.id === id) ?? FRAMING_PRESETS[0];
+}
+
+export function styleById(id: StylePresetId): StylePreset {
+  return STYLE_PRESETS.find((s) => s.id === id) ?? STYLE_PRESETS[0];
+}
+
+export function variantById(id: VariantId): VariantPreset {
+  return VARIANT_PRESETS.find((v) => v.id === id) ?? VARIANT_PRESETS[0];
+}
+
+export interface ComposePortraitPromptInput {
+  characterName: string;
+  sheetStyle: string;
+  customPrompt?: string;
+  framing?: FramingId;
+  stylePreset?: StylePresetId;
+  variant?: VariantId;
+}
+
+export interface ComposedPortraitPrompt {
+  prompt: string;
+  aspectRatio: string;
+}
+
+/** Variant aspect wins over framing (turnaround/scene need wide); style layers on top. */
+export function composePortraitPrompt(input: ComposePortraitPromptInput): ComposedPortraitPrompt {
+  const framing = framingById(input.framing ?? "bust");
+  const style = styleById(input.stylePreset ?? "none");
+  const variant = input.variant ? variantById(input.variant) : null;
+  const parts = [
+    `${input.characterName}, ${input.sheetStyle} visual codex portrait`,
+    variant ? variant.prompt : framing.prompt,
+    style.prompt,
+    input.customPrompt?.trim() ?? "",
+  ].filter(Boolean);
+  return {
+    prompt: parts.join(", "),
+    aspectRatio: variant ? variant.aspectRatio : framing.aspectRatio,
+  };
+}
