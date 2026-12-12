@@ -1,3 +1,5 @@
+import type { ArchivistNotes } from "./lib/liacorian";
+
 export interface CharacterSheetData {
   character_data: {
     character_name: string;
@@ -75,6 +77,8 @@ export interface CharacterSheetData {
     };
   };
   _warning?: string;
+  /** Liacorian margin notes — annotation layer, never structured data. */
+  archivistNotes?: ArchivistNotes;
 }
 
 export interface SheetPreset {
