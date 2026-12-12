@@ -33,6 +33,8 @@ export interface ImageGenerationRequest {
   outputMimeType?: string;
   characterContext?: any;
   referenceImage?: string;
+  /** Identity-lock reference set (keeper first), max 4. Supersedes referenceImage when present. */
+  referenceImages?: string[];
   referenceStrength?: number;
   quality?: string;
 }
