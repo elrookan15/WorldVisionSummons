@@ -12,6 +12,7 @@ import {
   type VariantId,
 } from "../lib/portraitPresets";
 import { downloadToken, TOKEN_BORDERS, type TokenBorderId } from "../lib/tokenExport";
+import { consumePortraitTweak } from "../lib/ideaCoach";
 
 interface ImageEditorModalProps {
   imageUrl: string;
@@ -46,7 +47,9 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   // AI & Reference Suite
   const [uploadedRefImage, setUploadedRefImage] = useState<string | null>(null);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
-  const [customPrompt, setCustomPrompt] = useState("");
+  // B4 prompt-doctor handoff: consume once on mount (localStorage, 30-min expiry).
+  const [doctorTweak] = useState(() => consumePortraitTweak());
+  const [customPrompt, setCustomPrompt] = useState(() => doctorTweak?.tweak ?? "");
   const [negativePrompt, setNegativePrompt] = useState("blurry textures, malformed limbs, out of frame");
   const [refStrength, setRefStrength] = useState<number>(0.65);
   const [seed, setSeed] = useState<number>(42);
@@ -436,6 +439,11 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
                     placeholder="e.g., Heavy weathered bronze cuirass, glowing sapphire runes, battle-scarred"
                     className="w-full bg-stone-900 border border-stone-800 rounded-xl px-3 py-2 text-xs text-stone-200 focus:outline-none focus:border-amber-500 font-sans"
                   />
+                  {doctorTweak && (
+                    <div className="mt-1 text-[11px] text-emerald-300">
+                      Prompt doctor tweak loaded{doctorTweak.characterName ? ` for ${doctorTweak.characterName}` : ""} — edit freely, then Synthesize.
+                    </div>
+                  )}
                 </div>
 
                 <div>
