@@ -163,7 +163,8 @@ export class NanoBananaImageAdapter implements ImageGenerationProvider {
         width: request.width || 1536,
         height: request.height || 2048,
         characterContext: request.characterContext,
-        referenceImage: request.referenceImage,
+        referenceImage: request.referenceImages?.[0] ?? request.referenceImage,
+        referenceImages: request.referenceImages,
         referenceStrength: request.referenceStrength,
         seed: request.seed
       };

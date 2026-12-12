@@ -184,7 +184,8 @@ export class NanoBananaProvider implements ImageGenerationProvider {
         guidance_scale: 7.5,
         engine: 'Nano Banana 2',
         characterContext: request.characterContext,
-        referenceImage: request.referenceImage,
+        referenceImage: request.referenceImages?.[0] ?? request.referenceImage,
+        referenceImages: request.referenceImages,
         referenceStrength: request.referenceStrength
       };
 

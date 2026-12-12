@@ -369,7 +369,15 @@ const handleImageGeneration = async (req: express.Request, res: express.Response
   const aspectRatio = req.body?.aspectRatio || "3:4";
   const imageSize = req.body?.imageSize || req.body?.quality || "2K";
   const referenceImage = req.body?.referenceImage as string | undefined;
-  const referenceStrength = Number(req.body?.referenceStrength ?? 0.65);
+  // Identity-lock reference set (keeper first), capped at 4 data URLs.
+  const referenceImages: string[] = Array.isArray(req.body?.referenceImages)
+    ? (req.body.referenceImages as unknown[])
+        .filter((v): v is string => typeof v === "string" && v.startsWith("data:image/"))
+        .slice(0, 4)
+    : referenceImage
+      ? [referenceImage]
+      : [];
+  const referenceStrength = Math.min(1, Math.max(0, Number(req.body?.referenceStrength ?? 0.65) || 0.65));
 
   const compiledPrompt = incomingPrompt || compilePortraitPrompt({
     character_name: ctx.name,
@@ -392,7 +400,9 @@ const handleImageGeneration = async (req: express.Request, res: express.Response
     `Use a vertical ${aspectRatio} composition at ${imageSize} fidelity.`,
     "Keep the full figure in frame, anatomically correct hands and feet, sharp costume detail.",
     negativePrompt ? `Avoid: ${negativePrompt}` : "",
-    referenceImage ? `Honor the uploaded reference at strength ${Math.round(referenceStrength * 100)}% while remaining faithful to the character description.` : "",
+    referenceImages.length
+      ? `Identity lock: ${referenceImages.length} reference image(s) attached (first is the keeper portrait). Preserve the same face, hair, markings, and signature gear at strength ${Math.round(referenceStrength * 100)}% while remaining faithful to the character description.`
+      : "",
   ].filter(Boolean).join(" ");
 
   const nanoBananaEnhancedPrompt = `${compiledPrompt}\n${qualityDirective}`;
@@ -428,16 +438,13 @@ const handleImageGeneration = async (req: express.Request, res: express.Response
       );
     }
 
-    const refPart = parseDataUrl(referenceImage);
     const userParts: Array<Record<string, unknown>> = [{ text: nanoBananaEnhancedPrompt }];
-    if (refPart) {
-      userParts.unshift({
-        inlineData: {
-          mimeType: refPart.mimeType,
-          data: refPart.data,
-        },
-      });
-    }
+    // Attach references keeper-first, ahead of the text prompt.
+    const refParts = referenceImages
+      .map((img) => parseDataUrl(img))
+      .filter((part): part is { mimeType: string; data: string } => Boolean(part))
+      .map((part) => ({ inlineData: { mimeType: part.mimeType, data: part.data } }));
+    userParts.unshift(...refParts);
 
     for (const candidate of NANO_BANANA_IMAGE_MODELS) {
       attemptedModels.push(candidate.model);
