@@ -38,6 +38,16 @@ import { clampResource, mapGeneratedSheetToUi, mergeImportedSheet, portraitPromp
 import { buildProceduralPortrait } from "./lib/portraitFallback";
 import { downloadPortrait } from "./lib/portraitDownload";
 import { framingById, FRAMING_PRESETS, type FramingId } from "./lib/portraitPresets";
+import {
+  buildReferenceSet,
+  characterKeyFor,
+  keeperVariant,
+  loadVariants,
+  recordVariant,
+  saveVariants,
+  toggleKeeper,
+  type PortraitVariant,
+} from "./lib/portraitHistory";
 import { equipmentSlotValue, type EquipmentSlotKey } from "./lib/equipmentSlots";
 import {
   CodexEntry,
@@ -826,6 +836,48 @@ export default function App() {
     () => initialDraft?.sheetData ?? createBlankSheetData()
   );
 
+  // Phase A1/A2: portrait variant history + identity lock.
+  const [portraitVariants, setPortraitVariants] = useState<PortraitVariant[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [identityLock, setIdentityLock] = useState(false);
+  const [lockStrength, setLockStrength] = useState(0.65);
+  const portraitCharacterKey = characterKeyFor({
+    codexId: activeCodexId,
+    name: sheetData.name,
+    charClass: sheetData.overview?.classRole,
+  });
+  const variantsRef = useRef<PortraitVariant[]>([]);
+  variantsRef.current = portraitVariants;
+  const lockRef = useRef({ identityLock, lockStrength });
+  lockRef.current = { identityLock, lockStrength };
+
+  useEffect(() => {
+    let cancelled = false;
+    setHistoryLoading(true);
+    loadVariants(portraitCharacterKey)
+      .then((variants) => {
+        if (!cancelled) setPortraitVariants(variants);
+      })
+      .catch(() => {
+        if (!cancelled) setPortraitVariants([]);
+      })
+      .finally(() => {
+        if (!cancelled) setHistoryLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [portraitCharacterKey]);
+
+  const recordPortraitVariant = (url: string, source: PortraitVariant["source"]) => {
+    void recordVariant({
+      characterKey: portraitCharacterKey,
+      imageUrl: url,
+      source,
+      existing: variantsRef.current,
+    }).then(setPortraitVariants).catch(() => undefined);
+  };
+
   const skipNextAutosave = useRef(true);
 
   const runIdentity = `${characterName.trim()}-${characterClass.trim()}-${sheetStyle}`;
@@ -1210,6 +1262,13 @@ export default function App() {
     const startedAt = Date.now();
     try {
       const contextSheet = contextOverride || (sheetData as UiSheetData);
+      const referenceSet = buildReferenceSet({
+        lockEnabled: lockRef.current.identityLock,
+        keeperUrl: keeperVariant(variantsRef.current)?.imageUrl,
+        currentUrl: imageUrl,
+        uploads: [referenceImage],
+        strength: lockRef.current.lockStrength,
+      });
       const result = await nanoBananaProvider.generateImage({
         prompt,
         style: canonicalizeSheetStyle(style),
@@ -1217,10 +1276,13 @@ export default function App() {
         imageSize: "2K",
         outputMimeType: "image/png",
         characterContext: portraitPromptContext(contextSheet),
-        referenceImage
+        referenceImage: referenceSet.referenceImages[0],
+        referenceImages: referenceSet.referenceImages,
+        referenceStrength: referenceSet.referenceStrength
       });
       if (result.imageUrl) {
         setImageUrl(result.imageUrl);
+        if (!result.fallback) recordPortraitVariant(result.imageUrl, "generation");
         setImageEngine(result.engine || "Nano Banana");
         // Server may return a procedural SVG with fallback:true — surface why live raster failed.
         if (result.fallback || (result.engine || "").includes("Procedural")) {
@@ -2246,6 +2308,73 @@ export default function App() {
                     </div>
                   )}
                 </div>
+                {/* Phase A1/A2: variant filmstrip + identity lock */}
+                <div className="space-y-2 px-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="mono text-[9px] tracking-[0.18em] uppercase flex items-center gap-1.5 cursor-pointer" style={{ color: identityLock ? c.accent : c.muted }}>
+                      <input
+                        type="checkbox"
+                        checked={identityLock}
+                        onChange={(e) => setIdentityLock(e.target.checked)}
+                        aria-label="Lock identity to keeper portrait"
+                      />
+                      Lock identity{identityLock ? " — ON" : ""}
+                    </label>
+                    {identityLock && (
+                      <label className="mono text-[9px] flex items-center gap-1" style={{ color: c.muted }}>
+                        Strength {Math.round(lockStrength * 100)}%
+                        <input
+                          type="range" min={0} max={1} step={0.05} value={lockStrength}
+                          onChange={(e) => setLockStrength(Number(e.target.value))}
+                          aria-label="Identity lock strength"
+                          className="w-20"
+                        />
+                      </label>
+                    )}
+                  </div>
+                  {historyLoading ? (
+                    <p className="mono text-[9px]" style={{ color: c.muted }}>Loading portrait history…</p>
+                  ) : portraitVariants.length === 0 ? (
+                    <p className="mono text-[9px]" style={{ color: c.muted }}>
+                      No saved variants yet — rerolls will be kept here. Pin a keeper, then Lock identity to hold face &amp; gear.
+                    </p>
+                  ) : (
+                    <div className="flex gap-2 overflow-x-auto pb-1" aria-label="Portrait variant history">
+                      {portraitVariants.map((variant) => {
+                        const isCurrent = imageUrl === variant.imageUrl;
+                        return (
+                          <div key={variant.id} className="relative shrink-0">
+                            <button
+                              onClick={() => setImageUrl(variant.imageUrl)}
+                              title={isCurrent ? "Current portrait" : "Restore this variant"}
+                              className="block rounded overflow-hidden border"
+                              style={{ borderColor: isCurrent ? c.accent : c.borderStrong, borderWidth: isCurrent ? 2 : 1 }}
+                            >
+                              <img src={variant.imageUrl} alt="Portrait variant" className="h-16 w-12 object-cover" />
+                            </button>
+                            <button
+                              onClick={() => {
+                                const next = toggleKeeper(portraitVariants, variant.id);
+                                setPortraitVariants(next);
+                                void saveVariants(portraitCharacterKey, next);
+                              }}
+                              title={variant.keeper ? "Keeper — click to unpin" : "Pin as keeper"}
+                              aria-label={variant.keeper ? "Unpin keeper" : "Pin as keeper"}
+                              className="absolute -top-1 -right-1 rounded-full px-1 mono text-[9px] font-bold"
+                              style={{
+                                backgroundColor: variant.keeper ? c.accent : c.bg2,
+                                color: variant.keeper ? (c.accentText || "#000") : c.muted,
+                                border: `1px solid ${c.borderStrong}`,
+                              }}
+                            >
+                              {variant.keeper ? "★" : "☆"}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
                 <div className="grid grid-cols-2 gap-3">
                   <FieldBox label="Height" value={sheetData.physical.height} onChange={(v: string) => updateField("physical.height", v)} c={c} />
                   <FieldBox label="Weight" value={sheetData.physical.weight} onChange={(v: string) => updateField("physical.weight", v)} c={c} />
@@ -2776,7 +2905,7 @@ export default function App() {
           characterName={sheetData.name}
           sheetStyle={canonicalizeSheetStyle((sheetData as UiSheetData).sheet_style || sheetStyle)}
           onClose={() => setShowImageEditor(false)}
-          onSave={(newUrl) => setImageUrl(newUrl)}
+          onSave={(newUrl) => { setImageUrl(newUrl); recordPortraitVariant(newUrl, "studio"); }}
           onGenerateSimilar={async (customPrompt, refImage) => {
             const style = canonicalizeSheetStyle((sheetData as UiSheetData).sheet_style || sheetStyle);
             const promptText = customPrompt
