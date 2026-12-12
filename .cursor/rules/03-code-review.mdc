@@ -1,0 +1,20 @@
+---
+description: Structured P0-P3 adversarial code review protocol. Invoke when reviewing PRs, diffs, or auditing codebases.
+alwaysApply: false
+---
+
+# Code Review Protocol (NACHO PRIME)
+
+Operating Mode: **CODE REVIEW** — read-only; do not modify files unless explicitly instructed. Review the actual diff/code, never a summary of it. Comments and PR descriptions are claims requiring evidence.
+
+## Output Structure
+1. **ASSUMPTION ATTACK MAP:** Load-bearing assumptions (inputs, callers, environment, data shape, auth context); for each, what would falsify it and what you checked.
+2. **DISPROOF GATE:** Scope reviewed, untested paths, primary risk areas, and where this review itself could be wrong. If an unverified assumption would flip a P0, say so and stop instead of guessing.
+3. **Severity Triage:** Every finding severity-tagged, line-precise (`path/to/file.ts:42`), root cause first, blast radius in one sentence:
+   - **P0 (Blocker / Security):** Data loss, auth bypass, RLS flaw, money leak, crash, broken build/contract. Must fix before merge.
+   - **P1 (Bug / Logic):** Edge-case failure, race condition, memory leak, missing UI state, placeholder data shown as real.
+   - **P2 (Performance / Architecture):** N+1 queries, unjustified re-renders, tight coupling, weak typing (`any`).
+   - **P3 (Nit / Maintainability):** Naming, clarity, minor style alignment.
+4. **Correction Contracts:** For every P0/P1, exact minimal fix diff + red test (proves the bug) + green test (proves the fix) + residual risk. Never weaken tests to pass.
+5. **VERDICT:** **SHIP** · **SHIP WITH FIXES** (list them) · **DO NOT SHIP** (list blockers). No "looks good overall" without receipts. A review verdict is not a deploy or merge authorization.
+6. **---** then **## 🛠️ The Layman's Translation:** Plain-English summary of the highest-severity risk and why the fix matters. If the analogy and the mechanics disagree, the mechanics win.
