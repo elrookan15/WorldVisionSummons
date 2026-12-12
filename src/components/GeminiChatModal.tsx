@@ -8,6 +8,23 @@ import {
 import { FEDEROV_PERSONAS, getPersonaById, type FederovPersona } from "../lib/federovPersonas";
 import { parseCharacterProposal, stripProposalBlock, type CharacterProposal } from "../lib/characterProposal";
 import { withWvsApiHeaders } from "../lib/apiClientHeaders";
+import {
+  buildAuditPrompt,
+  buildDoctorPrompt,
+  compileGuidedAnswers,
+  findingFixProposal,
+  GUIDED_QUESTIONS,
+  guidedComplete,
+  localConsistencyChecks,
+  parseAuditFindings,
+  parsePortraitTweak,
+  stripAuditBlocks,
+  stripPortraitTweakBlock,
+  summarizeSheet,
+  writePortraitTweak,
+  type AuditFinding,
+  type GuidedAnswers,
+} from "../lib/ideaCoach";
 
 interface Message {
   role: "user" | "model";
@@ -60,6 +77,12 @@ export default function GeminiChatModal({ onClose, characterContext, onApplyChar
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
   const [appliedNotice, setAppliedNotice] = useState<string | null>(null);
+  const [localFindings, setLocalFindings] = useState<AuditFinding[] | null>(null);
+  const [guidedOpen, setGuidedOpen] = useState(false);
+  const [guidedStep, setGuidedStep] = useState(0);
+  const [guidedAnswers, setGuidedAnswers] = useState<GuidedAnswers>({});
+  const [guidedFreeText, setGuidedFreeText] = useState("");
+  const [tweakSentNotice, setTweakSentNotice] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const scrollToBottom = () => {
@@ -162,6 +185,54 @@ export default function GeminiChatModal({ onClose, characterContext, onApplyChar
         setTimeout(() => setCopied(false), 2000);
       })
       .catch((err) => console.error("Failed to copy transcript:", err));
+  };
+
+  const sheetSummary = summarizeSheet(characterContext);
+
+  const handleAudit = () => {
+    // Instant offline checks first (guaranteed contradiction class), then the
+    // model audit for depth. Both render as severity-tagged cards.
+    setLocalFindings(localConsistencyChecks(sheetSummary));
+    void handleSendText(buildAuditPrompt(sheetSummary));
+  };
+
+  const handleDoctor = () => {
+    void handleSendText(buildDoctorPrompt(sheetSummary));
+  };
+
+  const handleGuidedAnswer = (value: string) => {
+    const question = GUIDED_QUESTIONS[guidedStep];
+    const next = { ...guidedAnswers, [question.id]: value };
+    setGuidedAnswers(next);
+    setGuidedFreeText("");
+    if (guidedStep < GUIDED_QUESTIONS.length - 1) setGuidedStep(guidedStep + 1);
+  };
+
+  const handleGuidedFinish = (sendToModel: boolean) => {
+    const { proposal, chatPrompt } = compileGuidedAnswers(guidedAnswers);
+    setGuidedOpen(false);
+    setGuidedStep(0);
+    if (sendToModel) {
+      void handleSendText(chatPrompt);
+    } else if (onApplyCharacter) {
+      onApplyCharacter(proposal);
+      setAppliedNotice(`Applied guided concept "${proposal.name}" to the generator!`);
+      setTimeout(() => setAppliedNotice(null), 3000);
+    }
+  };
+
+  const handleApplyFindingFix = (finding: AuditFinding) => {
+    const proposal = findingFixProposal(finding);
+    if (!proposal || !onApplyCharacter) return;
+    onApplyCharacter(proposal);
+    setAppliedNotice(`Fix applied to ${finding.fixField}!`);
+    setTimeout(() => setAppliedNotice(null), 3000);
+  };
+
+  const handleSendTweakToStudio = (tweak: string) => {
+    writePortraitTweak(tweak, sheetSummary.name);
+    setTweakSentNotice("Tweak saved — open Portrait Studio and it will be in the prompt field.");
+    setTimeout(() => setTweakSentNotice(null), 4000);
   };
 
   const handleApplyToGenerator = (proposal: CharacterProposal) => {
@@ -328,7 +399,9 @@ export default function GeminiChatModal({ onClose, characterContext, onApplyChar
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-stone-900/40 via-stone-950 to-stone-950">
           {messages.map((m, idx) => {
             const proposal = m.role === "model" ? parseCharacterProposal(m.text) : null;
-            const displayText = stripProposalBlock(m.text);
+            const findings = m.role === "model" ? parseAuditFindings(m.text) : [];
+            const tweak = m.role === "model" ? parsePortraitTweak(m.text) : null;
+            const displayText = stripPortraitTweakBlock(stripAuditBlocks(stripProposalBlock(m.text)));
             return (
               <div
                 key={idx}
@@ -393,6 +466,36 @@ export default function GeminiChatModal({ onClose, characterContext, onApplyChar
                       </button>
                     </div>
                   )}
+                  {findings.length > 0 && (
+                    <div className="mt-4 flex flex-col gap-2">
+                      {findings.map((f, fi) => (
+                        <div key={fi} className="bg-stone-950/80 rounded-xl p-3 border border-stone-700/80">
+                          <div className="flex items-center gap-2 mb-1">
+                            <span className={`text-[9px] font-mono font-black uppercase px-1.5 py-0.5 rounded ${f.severity === "contradiction" ? "bg-red-500/20 text-red-300 border border-red-500/40" : f.severity === "gap" ? "bg-amber-500/20 text-amber-300 border border-amber-500/40" : "bg-violet-500/20 text-violet-300 border border-violet-500/40"}`}>{f.severity}</span>
+                            <span className="text-xs font-bold text-stone-100">{f.title}</span>
+                          </div>
+                          <p className="text-xs text-stone-300 leading-relaxed">{f.detail}</p>
+                          {f.fixField && f.fixValue && onApplyCharacter && (
+                            <button type="button" onClick={() => handleApplyFindingFix(f)}
+                              className="mt-2 px-2.5 py-1 rounded-lg bg-amber-500 text-stone-950 text-[11px] font-mono font-bold hover:bg-amber-400 transition">
+                              Apply fix to {f.fixField}
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {tweak && (
+                    <div className="mt-4 bg-stone-950/80 rounded-xl p-3 border border-amber-500/30">
+                      <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-amber-400 mb-1">Portrait prompt tweak</div>
+                      <p className="text-xs text-stone-200 leading-relaxed italic">"{tweak}"</p>
+                      <button type="button" onClick={() => handleSendTweakToStudio(tweak)}
+                        className="mt-2 px-2.5 py-1 rounded-lg bg-amber-500 text-stone-950 text-[11px] font-mono font-bold hover:bg-amber-400 transition">
+                        Send to Portrait Studio
+                      </button>
+                      {tweakSentNotice && <div className="mt-2 text-[11px] text-emerald-300">{tweakSentNotice}</div>}
+                    </div>
+                  )}
                   {m.groundingMetadata ? (
                     <div className="mt-3 pt-2 border-t border-stone-800 text-xs font-mono text-amber-400/80">
                       <div className="flex items-center gap-1.5 font-semibold text-[10px] uppercase tracking-wider text-amber-400">
@@ -433,6 +536,106 @@ export default function GeminiChatModal({ onClose, characterContext, onApplyChar
           )}
           <div ref={messagesEndRef} />
         </div>
+
+        <div className="px-4 py-2 bg-stone-950 border-t border-stone-800 flex flex-wrap items-center gap-2 shrink-0">
+          <span className="text-[10px] font-mono uppercase tracking-wider text-amber-400 font-bold">Idea Coach</span>
+          <button type="button" onClick={handleAudit} disabled={loading}
+            className="px-2.5 py-1 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-mono border border-stone-700 disabled:opacity-50 transition">
+            Audit sheet
+          </button>
+          <button type="button" onClick={() => { setGuidedOpen(!guidedOpen); setGuidedStep(0); }} disabled={loading}
+            className="px-2.5 py-1 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-mono border border-stone-700 disabled:opacity-50 transition">
+            Guided creation
+          </button>
+          <button type="button" onClick={handleDoctor} disabled={loading}
+            className="px-2.5 py-1 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-mono border border-stone-700 disabled:opacity-50 transition">
+            Portrait prompt doctor
+          </button>
+        </div>
+
+        {localFindings !== null && (
+          <div className="px-4 py-2.5 bg-stone-900/60 border-t border-stone-800 shrink-0 max-h-[180px] overflow-y-auto">
+            <div className="text-[10px] font-mono uppercase tracking-wider text-stone-400 mb-1.5">Instant consistency check</div>
+            {localFindings.length === 0 ? (
+              <div className="text-xs text-emerald-300">No contradictions or empty-core gaps found locally. Model audit incoming for depth.</div>
+            ) : (
+              <div className="flex flex-col gap-1.5">
+                {localFindings.map((f, fi) => (
+                  <div key={fi} className="flex items-start gap-2 text-xs">
+                    <span className={`text-[9px] font-mono font-black uppercase px-1.5 py-0.5 rounded shrink-0 ${f.severity === "contradiction" ? "bg-red-500/20 text-red-300 border border-red-500/40" : "bg-amber-500/20 text-amber-300 border border-amber-500/40"}`}>{f.severity}</span>
+                    <span className="text-stone-300"><strong className="text-stone-100">{f.title}.</strong> {f.detail}</span>
+                    {f.fixField && f.fixValue && onApplyCharacter && (
+                      <button type="button" onClick={() => handleApplyFindingFix(f)}
+                        className="px-2 py-0.5 rounded bg-amber-500 text-stone-950 text-[10px] font-mono font-bold shrink-0 hover:bg-amber-400 transition">
+                        Apply fix
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {guidedOpen && (
+          <div className="px-4 py-3 bg-stone-900/60 border-t border-stone-800 shrink-0">
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-[10px] font-mono uppercase tracking-wider text-amber-400 font-bold">
+                Guided creation — question {Math.min(guidedStep + 1, GUIDED_QUESTIONS.length)} of {GUIDED_QUESTIONS.length}
+              </span>
+              <button type="button" onClick={() => setGuidedOpen(false)} className="text-stone-400 hover:text-stone-200 text-xs font-mono">Close</button>
+            </div>
+            {!guidedComplete(guidedAnswers) ? (
+              <div>
+                <div className="text-sm text-stone-100 font-sans mb-2">{GUIDED_QUESTIONS[guidedStep].prompt}</div>
+                <div className="flex flex-wrap gap-1.5 mb-2">
+                  {GUIDED_QUESTIONS[guidedStep].options.map((opt) => (
+                    <button key={opt} type="button" onClick={() => handleGuidedAnswer(opt)}
+                      className="px-2.5 py-1 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs border border-stone-700 transition">
+                      {opt}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex gap-2">
+                  <input type="text" value={guidedFreeText} onChange={(e) => setGuidedFreeText(e.target.value)}
+                    placeholder="…or write your own answer"
+                    className="flex-1 bg-stone-900 border border-stone-800 rounded-lg px-3 py-1.5 text-xs text-stone-200 focus:outline-none focus:border-amber-500" />
+                  <button type="button" disabled={!guidedFreeText.trim()} onClick={() => handleGuidedAnswer(guidedFreeText.trim())}
+                    className="px-3 py-1.5 rounded-lg bg-amber-500 text-stone-950 text-xs font-mono font-bold disabled:opacity-50">
+                    Next
+                  </button>
+                  {guidedStep > 0 && (
+                    <button type="button" onClick={() => setGuidedStep(guidedStep - 1)}
+                      className="px-3 py-1.5 rounded-lg bg-stone-800 text-stone-300 text-xs font-mono border border-stone-700">
+                      Back
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div>
+                <div className="text-sm text-stone-100 font-sans mb-1">
+                  Concept compiled: <strong>{compileGuidedAnswers(guidedAnswers).proposal.name}</strong> — {compileGuidedAnswers(guidedAnswers).proposal.style}
+                </div>
+                <p className="text-xs text-stone-400 italic mb-2">{compileGuidedAnswers(guidedAnswers).proposal.lore}</p>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" onClick={() => handleGuidedFinish(true)} disabled={loading}
+                    className="px-3 py-1.5 rounded-lg bg-amber-500 text-stone-950 text-xs font-mono font-bold disabled:opacity-50">
+                    Forge with {activePersona.name} (name + gear)
+                  </button>
+                  <button type="button" onClick={() => handleGuidedFinish(false)}
+                    className="px-3 py-1.5 rounded-lg bg-stone-800 text-stone-200 text-xs font-mono border border-stone-700">
+                    Apply concept as-is
+                  </button>
+                  <button type="button" onClick={() => { setGuidedAnswers({}); setGuidedStep(0); }}
+                    className="px-3 py-1.5 rounded-lg bg-stone-800 text-stone-400 text-xs font-mono border border-stone-700">
+                    Start over
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="px-4 py-2.5 bg-stone-900/80 border-t border-stone-800 flex items-center gap-2 overflow-x-auto scrollbar-none shrink-0">
           <span
