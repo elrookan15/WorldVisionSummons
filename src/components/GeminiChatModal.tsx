@@ -6,7 +6,17 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { FEDEROV_PERSONAS, getPersonaById, type FederovPersona } from "../lib/federovPersonas";
-import { parseCharacterProposal, stripProposalBlock, type CharacterProposal } from "../lib/characterProposal";
+import { parseCharacterProposal, type CharacterProposal } from "../lib/characterProposal";
+import {
+  applySuggestion,
+  COACH_MODES,
+  parseSuggestions,
+  stripSuggestionBlocks,
+  type CoachModeId,
+  type GeneratorField,
+  type GeneratorFields,
+  type Suggestion,
+} from "../lib/suggestions";
 import { withWvsApiHeaders } from "../lib/apiClientHeaders";
 
 interface Message {
@@ -19,6 +29,8 @@ interface GeminiChatModalProps {
   onClose: () => void;
   characterContext?: Record<string, unknown>;
   onApplyCharacter?: (proposal: CharacterProposal) => void;
+  generatorFields?: GeneratorFields;
+  onApplyField?: (field: GeneratorField, value: string) => void;
 }
 
 const PERSONA_ICONS: Record<string, LucideIcon> = {
@@ -43,7 +55,7 @@ function personaIcon(iconName: string): LucideIcon {
   return PERSONA_ICONS[iconName] ?? Bot;
 }
 
-export default function GeminiChatModal({ onClose, characterContext, onApplyCharacter }: GeminiChatModalProps) {
+export default function GeminiChatModal({ onClose, characterContext, onApplyCharacter, generatorFields, onApplyField }: GeminiChatModalProps) {
   const [selectedPersonaId, setSelectedPersonaId] = useState("archivist");
   const [showPersonaDrawer, setShowPersonaDrawer] = useState(false);
   const activePersona = getPersonaById(selectedPersonaId);
@@ -60,6 +72,9 @@ export default function GeminiChatModal({ onClose, characterContext, onApplyChar
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
   const [appliedNotice, setAppliedNotice] = useState<string | null>(null);
+  const [coachMode, setCoachMode] = useState<CoachModeId>("brainstorm");
+  // cardId -> previous field value, present only while that card is applied.
+  const [appliedCards, setAppliedCards] = useState<Record<string, string>>({});
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const scrollToBottom = () => {
@@ -90,7 +105,7 @@ export default function GeminiChatModal({ onClose, characterContext, onApplyChar
     ]);
   };
 
-  const handleSendText = async (textToSend: string) => {
+  const handleSendText = async (textToSend: string, modeOverride?: CoachModeId) => {
     if (!textToSend.trim() || loading) return;
 
     const userMsg = textToSend.trim();
@@ -107,6 +122,7 @@ export default function GeminiChatModal({ onClose, characterContext, onApplyChar
           messages: newMessages,
           characterContext,
           personaId: selectedPersonaId,
+          coachMode: modeOverride ?? coachMode,
           stochasticSeed: Math.floor(Math.random() * 1000000)
         })
       });
@@ -169,6 +185,25 @@ export default function GeminiChatModal({ onClose, characterContext, onApplyChar
     onApplyCharacter(proposal);
     setAppliedNotice(`Applied "${proposal.name}" to the generator!`);
     setTimeout(() => setAppliedNotice(null), 3000);
+  };
+
+  const handleApplyCard = (card: Suggestion) => {
+    if (!onApplyField || !generatorFields) return;
+    const applied = applySuggestion(generatorFields, card);
+    onApplyField(card.field, applied.next[card.field]);
+    setAppliedCards((prev) => ({ ...prev, [card.id]: applied.previous }));
+  };
+
+  const handleUndoCard = (card: Suggestion) => {
+    if (!onApplyField) return;
+    const previous = appliedCards[card.id];
+    if (previous === undefined) return;
+    onApplyField(card.field, previous);
+    setAppliedCards((prev) => {
+      const next = { ...prev };
+      delete next[card.id];
+      return next;
+    });
   };
 
   return (
@@ -328,7 +363,8 @@ export default function GeminiChatModal({ onClose, characterContext, onApplyChar
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-stone-900/40 via-stone-950 to-stone-950">
           {messages.map((m, idx) => {
             const proposal = m.role === "model" ? parseCharacterProposal(m.text) : null;
-            const displayText = stripProposalBlock(m.text);
+            const cards = m.role === "model" ? parseSuggestions(m.text) : [];
+            const displayText = stripSuggestionBlocks(m.text);
             return (
               <div
                 key={idx}
@@ -393,6 +429,39 @@ export default function GeminiChatModal({ onClose, characterContext, onApplyChar
                       </button>
                     </div>
                   )}
+                  {cards.length > 0 && onApplyField && (
+                    <div className="mt-3 flex flex-col gap-1.5">
+                      {cards.map((card) => {
+                        const isApplied = appliedCards[card.id] !== undefined;
+                        return (
+                          <div key={card.id} className="flex items-center gap-2 bg-stone-950/80 border border-stone-800 rounded-lg px-2.5 py-1.5">
+                            <span className="text-[9px] font-mono font-bold uppercase tracking-wider text-amber-400 shrink-0 w-16">
+                              {card.label}
+                            </span>
+                            <span className="text-xs text-stone-200 flex-1 min-w-0 line-clamp-2">{card.value}</span>
+                            {isApplied ? (
+                              <button
+                                type="button"
+                                onClick={() => handleUndoCard(card)}
+                                className="shrink-0 px-2 py-1 rounded-md text-[10px] font-mono font-bold bg-stone-800 text-stone-300 border border-stone-700 hover:bg-stone-700 transition"
+                              >
+                                Undo
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => handleApplyCard(card)}
+                                className="shrink-0 px-2 py-1 rounded-md text-[10px] font-mono font-bold transition hover:opacity-90"
+                                style={{ backgroundColor: "#c9a227", color: "#181102" }}
+                              >
+                                Apply
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                   {m.groundingMetadata ? (
                     <div className="mt-3 pt-2 border-t border-stone-800 text-xs font-mono text-amber-400/80">
                       <div className="flex items-center gap-1.5 font-semibold text-[10px] uppercase tracking-wider text-amber-400">
@@ -432,6 +501,28 @@ export default function GeminiChatModal({ onClose, characterContext, onApplyChar
             </div>
           )}
           <div ref={messagesEndRef} />
+        </div>
+
+        <div className="px-4 pt-2.5 bg-stone-900/80 border-t border-stone-800 flex items-center gap-1.5 overflow-x-auto scrollbar-none shrink-0" role="group" aria-label="Idea Coach modes">
+          <span className="text-[10px] font-mono uppercase tracking-wider shrink-0 font-bold text-amber-400">Coach:</span>
+          {COACH_MODES.map((mode) => (
+            <button
+              type="button"
+              key={mode.id}
+              disabled={loading}
+              onClick={() => {
+                setCoachMode(mode.id);
+                void handleSendText(mode.starter, mode.id);
+              }}
+              className={`px-2.5 py-1 rounded-full text-xs font-mono whitespace-nowrap border transition disabled:opacity-50 ${
+                coachMode === mode.id
+                  ? "bg-amber-500 text-stone-950 border-amber-400 font-bold"
+                  : "bg-stone-800/90 text-stone-300 border-stone-700/60 hover:bg-stone-700"
+              }`}
+            >
+              {mode.label}
+            </button>
+          ))}
         </div>
 
         <div className="px-4 py-2.5 bg-stone-900/80 border-t border-stone-800 flex items-center gap-2 overflow-x-auto scrollbar-none shrink-0">

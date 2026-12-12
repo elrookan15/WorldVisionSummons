@@ -9,6 +9,7 @@ import { buildCTracesGoalPrompt } from "./src/lib/prompts/cTracesGoal";
 import { archChronologerSheetSystemInstruction } from "./src/lib/prompts/archChronologer";
 import { requireWvsApiAuth } from "./src/lib/apiAuth";
 import { findPersonaById, buildPersonaChatInstruction } from "./src/lib/federovPersonas";
+import { coachModeById } from "./src/lib/suggestions";
 import { requireGeminiBudget } from "./src/lib/apiRateLimit";
 import { publicProviderError } from "./src/lib/publicError";
 import { writeCodexSnapshot } from "./src/lib/codexSnapshotStore";
@@ -591,7 +592,7 @@ function generateFallbackPersonaReply(params: {
 // Unified Chat Handler for /api/chat and /api/summons/chat
 const handleChatTurn = async (req: express.Request, res: express.Response) => {
   try {
-    const { messages, characterContext, stochasticSeed, personaId } = req.body;
+    const { messages, characterContext, stochasticSeed, personaId, coachMode } = req.body;
     const persona = typeof personaId === "string" ? findPersonaById(personaId) : undefined;
     const ai = getAiClient();
 
@@ -654,6 +655,12 @@ const handleChatTurn = async (req: express.Request, res: express.Response) => {
       primaryWeapon: typeof inventory === "string" ? inventory.split(",")[0] : "",
     }).systemInstruction}\n\nSTOCHASTIC VECTOR: #${currentSeed}\nEQUIPMENT: ${inventoryText}`;
 
+    // B2 Idea Coach: allowlisted mode instruction layered on the persona prompt.
+    const mode = coachModeById(coachMode);
+    const coachedInstruction = mode
+      ? `${systemInstruction}\n\nIDEA COACH ${mode.instruction}`
+      : systemInstruction;
+
     const contents = (messages || []).map((m: any) => ({
       role: m.role === "user" ? "user" : "model",
       parts: [{ text: m.text }]
@@ -663,7 +670,7 @@ const handleChatTurn = async (req: express.Request, res: express.Response) => {
       model: "models/gemini-3.5-flash",
       contents: contents,
       config: {
-        systemInstruction: systemInstruction,
+        systemInstruction: coachedInstruction,
         temperature: 0.94,
         topP: 0.95,
         tools: [{ googleSearch: {} }],
