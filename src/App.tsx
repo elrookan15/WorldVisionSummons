@@ -37,6 +37,7 @@ import { sheetPageBackgroundCssVars } from "./lib/sheetPageBackgrounds";
 import { clampResource, mapGeneratedSheetToUi, mergeImportedSheet, portraitPromptContext, UiSheetData } from "./lib/sheetMapper";
 import { buildProceduralPortrait } from "./lib/portraitFallback";
 import { downloadPortrait } from "./lib/portraitDownload";
+import { framingById, FRAMING_PRESETS, type FramingId } from "./lib/portraitPresets";
 import { equipmentSlotValue, type EquipmentSlotKey } from "./lib/equipmentSlots";
 import {
   CodexEntry,
@@ -697,6 +698,7 @@ export default function App() {
   const [currentStep, setCurrentStep] = useState(() =>
     typeof initialDraft?.currentStep === "number" ? initialDraft.currentStep : 0
   );
+  const [portraitFraming, setPortraitFraming] = useState<FramingId>("bust");
   const [imageUrl, setImageUrl] = useState<string | null>(() =>
     typeof initialDraft?.imageUrl === "string" ? initialDraft.imageUrl : null
   );
@@ -1211,7 +1213,7 @@ export default function App() {
       const result = await nanoBananaProvider.generateImage({
         prompt,
         style: canonicalizeSheetStyle(style),
-        aspectRatio: "3:4",
+        aspectRatio: framingById(portraitFraming).aspectRatio,
         imageSize: "2K",
         outputMimeType: "image/png",
         characterContext: portraitPromptContext(contextSheet),
@@ -2178,6 +2180,22 @@ export default function App() {
                     Hero portrait
                   </span>
                   <div className="flex items-center gap-1.5">
+                    {FRAMING_PRESETS.map((f) => (
+                      <button
+                        key={f.id}
+                        onClick={() => setPortraitFraming(f.id)}
+                        title={`Reroll framing: ${f.label}`}
+                        className="mono text-[9px] px-1.5 py-0.5 rounded border transition hover:opacity-80"
+                        style={{
+                          borderColor: c.borderStrong,
+                          color: portraitFraming === f.id ? (c.accentText || '#000') : c.accent,
+                          backgroundColor: portraitFraming === f.id ? c.accent : c.bg2,
+                          fontWeight: portraitFraming === f.id ? 700 : 400,
+                        }}
+                      >
+                        {f.aspectRatio}
+                      </button>
+                    ))}
                     <button
                       onClick={handleRerollPortrait}
                       disabled={generatingImage}

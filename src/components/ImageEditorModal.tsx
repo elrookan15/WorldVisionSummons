@@ -2,6 +2,16 @@ import React, { useState, useRef, useEffect } from "react";
 import { Sliders, X, Check, RefreshCcw, RotateCw, Sparkles, Upload, Zap, Image as ImageIcon, ShieldAlert, Download } from "lucide-react";
 import { nanoBananaImageAdapter } from "../lib/providers/nanobanana";
 import { downloadPortrait } from "../lib/portraitDownload";
+import {
+  composePortraitPrompt,
+  FRAMING_PRESETS,
+  STYLE_PRESETS,
+  VARIANT_PRESETS,
+  type FramingId,
+  type StylePresetId,
+  type VariantId,
+} from "../lib/portraitPresets";
+import { downloadToken, TOKEN_BORDERS, type TokenBorderId } from "../lib/tokenExport";
 
 interface ImageEditorModalProps {
   imageUrl: string;
@@ -48,6 +58,10 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [previewSrc, setPreviewSrc] = useState<string>(imageUrl);
   const [downloadError, setDownloadError] = useState("");
+  const [framing, setFraming] = useState<FramingId>("bust");
+  const [stylePreset, setStylePreset] = useState<StylePresetId>("none");
+  const [tokenBorder, setTokenBorder] = useState<TokenBorderId>("gold");
+  const [tokenError, setTokenError] = useState("");
 
   // Apply visual adjustments to canvas
   const applyFilters = () => {
@@ -177,22 +191,29 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   };
 
   // Synthesize via NanoBanana Adapter
-  const handleSynthesizeNanoBanana = async () => {
+  const handleSynthesizeNanoBanana = async (variant?: VariantId) => {
     setIsSynthesizing(true);
     const start = performance.now();
 
     try {
-      const promptToUse = customPrompt.trim() 
-        ? `${characterName}, ${sheetStyle} visual codex portrait, ${customPrompt}`
-        : `${characterName}, ${sheetStyle} epic masterwork hero portrait`;
+      const composed = composePortraitPrompt({
+        characterName,
+        sheetStyle,
+        customPrompt,
+        framing,
+        stylePreset,
+        variant,
+      });
 
       const result = await nanoBananaImageAdapter.generateImage({
-        prompt: promptToUse,
+        prompt: composed.prompt,
         negativePrompt: negativePrompt,
         style: sheetStyle,
-        aspectRatio: "3:4",
+        aspectRatio: composed.aspectRatio,
         imageSize: "2K",
-        referenceImage: uploadedRefImage || undefined,
+        // Variants anchor on the current portrait when no upload is present,
+        // so identity carries across pose/expression/outfit/scene/turnaround.
+        referenceImage: uploadedRefImage || (variant ? synthesizedImage || imageUrl : undefined),
         referenceStrength: refStrength,
         seed: seed,
         characterContext: { name: characterName, sheet_style: sheetStyle },
@@ -351,6 +372,58 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
 
             {/* AI Control Suite */}
             <div className="bg-stone-950 p-4 rounded-xl border border-stone-800 flex flex-col gap-3">
+              <div className="flex flex-col gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[10px] font-mono uppercase text-stone-500 w-16">Framing</span>
+                  {FRAMING_PRESETS.map((f) => (
+                    <button key={f.id} onClick={() => setFraming(f.id)} disabled={isSynthesizing}
+                      className={`px-2 py-1 rounded-lg text-[11px] font-mono border transition ${framing === f.id ? "bg-amber-500 text-stone-950 border-amber-400 font-bold" : "bg-stone-900 text-stone-300 border-stone-700 hover:bg-stone-800"}`}>
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[10px] font-mono uppercase text-stone-500 w-16">Style</span>
+                  {STYLE_PRESETS.map((sp) => (
+                    <button key={sp.id} onClick={() => setStylePreset(sp.id)} disabled={isSynthesizing}
+                      className={`px-2 py-1 rounded-lg text-[11px] font-mono border transition ${stylePreset === sp.id ? "bg-amber-500 text-stone-950 border-amber-400 font-bold" : "bg-stone-900 text-stone-300 border-stone-700 hover:bg-stone-800"}`}>
+                      {sp.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[10px] font-mono uppercase text-stone-500 w-16">Variant</span>
+                  {VARIANT_PRESETS.map((v) => (
+                    <button key={v.id} onClick={() => handleSynthesizeNanoBanana(v.id)} disabled={isSynthesizing}
+                      title={`Generate ${v.label.toLowerCase()} from the current portrait`}
+                      className="px-2 py-1 rounded-lg text-[11px] font-mono border bg-stone-900 text-amber-300 border-amber-500/40 hover:bg-stone-800 disabled:opacity-50 transition">
+                      {v.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[10px] font-mono uppercase text-stone-500 w-16">VTT token</span>
+                  {TOKEN_BORDERS.map((b) => (
+                    <button key={b.id} onClick={() => setTokenBorder(b.id)}
+                      className={`px-2 py-1 rounded-lg text-[11px] font-mono border transition ${tokenBorder === b.id ? "bg-amber-500 text-stone-950 border-amber-400 font-bold" : "bg-stone-900 text-stone-300 border-stone-700 hover:bg-stone-800"}`}>
+                      {b.label}
+                    </button>
+                  ))}
+                  <button
+                    onClick={async () => {
+                      setTokenError("");
+                      try {
+                        await downloadToken(synthesizedImage || imageUrl, characterName, tokenBorder);
+                      } catch (error) {
+                        setTokenError(error instanceof Error ? error.message : "Token export failed.");
+                      }
+                    }}
+                    className="px-2 py-1 rounded-lg text-[11px] font-mono font-bold border bg-amber-500/15 text-amber-300 border-amber-500/40 hover:bg-amber-500/25 transition flex items-center gap-1">
+                    <Download className="w-3 h-3" /> 512px PNG
+                  </button>
+                  {tokenError && <span className="text-[11px] text-red-400">{tokenError}</span>}
+                </div>
+              </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[11px] font-mono text-stone-400 uppercase mb-1">
@@ -416,7 +489,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
 
                 <div className="flex items-end">
                   <button
-                    onClick={handleSynthesizeNanoBanana}
+                    onClick={() => handleSynthesizeNanoBanana()}
                     disabled={isSynthesizing}
                     className="w-full py-2.5 bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-stone-950 rounded-xl text-xs font-mono font-bold transition flex items-center justify-center gap-1.5 shadow-lg"
                   >
