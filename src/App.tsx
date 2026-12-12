@@ -1115,6 +1115,29 @@ export default function App() {
     }));
   };
 
+  // B1 Idea Coach: apply/undo touches exactly one generator field.
+  const handleApplyField = (field: string, value: string) => {
+    if (field === "name") {
+      setCharacterName(value);
+      setSheetData((prev) => ({ ...prev, name: value || prev.name }));
+    } else if (field === "classRole") {
+      setCharacterClass(value);
+      setSheetData((prev) => ({ ...prev, overview: { ...prev.overview, classRole: value || prev.overview.classRole } }));
+    } else if (field === "style") {
+      const style = canonicalizeSheetStyle(value);
+      if (style) {
+        setSheetStyle(style);
+        setThemeId(themeIdForStyle(style));
+        setSheetData((prev) => ({ ...prev, sheet_style: style }));
+      }
+    } else if (field === "lore") {
+      setCharacterLore(value);
+      setSheetData((prev) => ({ ...prev, lore: { ...prev.lore, backstory: value } }));
+    } else if (field === "inventory") {
+      setInventoryItems(value);
+    }
+  };
+
   const handleFedorovInstantSummon = () => {
     const generated = generateFedorovInstantCharacter(PRESETS);
     setCharacterName(generated.characterName);
@@ -2928,6 +2951,14 @@ export default function App() {
             signature_attributes: (sheetData as UiSheetData).signatureAttributes,
           }}
           onApplyCharacter={handleApplyProposal}
+          generatorFields={{
+            name: characterName,
+            classRole: characterClass,
+            style: sheetStyle,
+            lore: characterLore,
+            inventory: inventoryItems,
+          }}
+          onApplyField={handleApplyField}
         />
       )}
 
