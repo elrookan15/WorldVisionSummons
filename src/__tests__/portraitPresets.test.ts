@@ -12,9 +12,11 @@ describe("portrait presets", () => {
     expect(FRAMING_PRESETS.map((f) => f.aspectRatio)).toEqual(["3:4", "2:3", "1:1", "16:9"]);
   });
 
-  it("style presets cover the six Phase A6 styles plus default", () => {
+  it("style presets cover Phase A6 plus expanded photo types", () => {
     expect(STYLE_PRESETS.map((s) => s.id)).toEqual([
       "none", "painterly", "anime", "pixel", "photoreal", "ink", "mini-3d",
+      "render-3d", "claymation", "steampunk", "watercolor", "comic",
+      "low-poly", "voxel", "stained-glass", "ukiyo-e", "vaporwave",
     ]);
   });
 
