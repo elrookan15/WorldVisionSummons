@@ -2,7 +2,10 @@
 // Pure data + prompt composition so it is unit-testable without the UI.
 
 export type FramingId = "bust" | "full-body" | "square" | "wide";
-export type StylePresetId = "none" | "painterly" | "anime" | "pixel" | "photoreal" | "ink" | "mini-3d";
+export type StylePresetId =
+  | "none" | "painterly" | "anime" | "pixel" | "photoreal" | "ink" | "mini-3d"
+  | "render-3d" | "claymation" | "steampunk" | "watercolor" | "comic"
+  | "low-poly" | "voxel" | "stained-glass" | "ukiyo-e" | "vaporwave";
 export type VariantId = "pose" | "expression" | "outfit" | "scene" | "turnaround";
 
 export interface FramingPreset {
@@ -33,6 +36,16 @@ export const STYLE_PRESETS: StylePreset[] = [
   { id: "photoreal", label: "Photoreal", prompt: "photorealistic, 85mm lens, natural skin texture, studio lighting" },
   { id: "ink", label: "Ink", prompt: "black ink illustration, cross-hatching, high contrast, minimal color wash" },
   { id: "mini-3d", label: "3D mini", prompt: "painted tabletop miniature on a round base, studio product photo, dramatic rim light" },
+  { id: "render-3d", label: "3D render", prompt: "high-end 3D character render, subsurface scattering, cinematic three-point lighting, game key art quality" },
+  { id: "claymation", label: "Claymation", prompt: "claymation stop-motion figure, hand-sculpted clay texture with fingerprint detail, miniature set, soft practical lighting" },
+  { id: "steampunk", label: "Steampunk", prompt: "steampunk portrait, brass gears and riveted copper, leather and goggles, Victorian industrial machinery, warm sepia gaslight" },
+  { id: "watercolor", label: "Watercolor", prompt: "loose watercolor painting, pigment blooms and paper grain, soft edges, luminous washes" },
+  { id: "comic", label: "Comic", prompt: "bold comic book illustration, heavy ink outlines, halftone dots, saturated flat color" },
+  { id: "low-poly", label: "Low poly", prompt: "low-poly 3D model, faceted flat-shaded geometry, clean minimal color palette, studio backdrop" },
+  { id: "voxel", label: "Voxel", prompt: "voxel art character built from tiny cubes, isometric charm, crisp blocky forms" },
+  { id: "stained-glass", label: "Stained glass", prompt: "stained glass window portrait, jewel-toned glass panes with dark lead lines, backlit glow" },
+  { id: "ukiyo-e", label: "Ukiyo-e", prompt: "ukiyo-e woodblock print, flat color planes, flowing line work, traditional Japanese composition" },
+  { id: "vaporwave", label: "Vaporwave", prompt: "vaporwave aesthetic, pastel pink and cyan gradients, chrome highlights, retro grid sunset" },
 ];
 
 export interface VariantPreset {
