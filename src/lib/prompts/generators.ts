@@ -1,4 +1,5 @@
 import { archChronologerFieldPreamble } from "./archChronologer";
+import { backgroundDirectiveForInstruction, hasExplicitBackgroundInstruction } from "../themeBackgrounds";
 
 export const GENRE_ATMOSPHERIC_MATRICES: Record<string, {
   palette: string;
@@ -212,7 +213,7 @@ Example output:
 /**
  * Compiles a high-fidelity diffusion prompt for the Hero Portrait across any of the 13 genre styles.
  */
-export function compilePortraitPrompt(char: any, overrideStyle?: string): string {
+export function compilePortraitPrompt(char: any, overrideStyle?: string, options?: { userInstruction?: string }): string {
   const esc = (s: string) => (s || "").replace(/[\u0000-\u001F]/g, "").trim();
   const name = esc(char.character_name || char.name || "Hero");
   const cls = esc(char.character_class || char.overview?.classRole || "Adventurer");
@@ -253,16 +254,21 @@ export function compilePortraitPrompt(char: any, overrideStyle?: string): string
     ...matrix.negativeConstraints
   ].join(", ");
 
+  const userInstruction = options?.userInstruction || char.background_instruction || char.user_background_instruction || "";
+  const background = backgroundDirectiveForInstruction(style, `${name}|${cls}|${lore}`, userInstruction);
+  const extraDirection = userInstruction && !hasExplicitBackgroundInstruction(userInstruction)
+    ? `\nAdditional direction: ${esc(userInstruction)}` : "";
+
   return `Generate a single high-fidelity image: a full-body cinematic character portrait of ${name}, a ${cls}, standing in a heroic three-quarter pose, head-to-toe completely in frame.
 This is a finished tabletop RPG visual-codex illustration, not a collage and not a UI mockup.
 Lore Context: ${lore}
 Primary Focus & Weapon: Wielding ${primaryWeapon}, integrated organically with character stance and posture.
 Anatomy & Physical Grounds: Anatomically correct adult proportions for the character's stated lineage, grounded stance, boots planted, zero cropping at feet or head. Physical profile: Height ${height}, weight ${weight}, ${build} build, distinguishing feature: ${feat}.${identity ? ` Identity details: ${identity}.` : ""}
-Atmospheric Matrix: ${matrix.palette}
+${background}\nAtmospheric Matrix: ${matrix.palette}
 Lighting & Shadows: ${matrix.lighting}
 Render Fidelity: Award-winning concept art, 2K resolution, sharp focus, rich material textures, volumetric atmosphere, cinematic color grading, octane-render realism with painterly costume detail.
 Output: one character, one scene, no captions, no watermarks, no HUD.
-Negative Constraints: ${negative}`;
+Negative Constraints: ${negative}${extraDirection}`;
 }
 
 /**

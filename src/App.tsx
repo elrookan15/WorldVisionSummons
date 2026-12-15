@@ -3005,9 +3005,10 @@ export default function App() {
           onSave={(newUrl) => { setImageUrl(newUrl); recordPortraitVariant(newUrl, "studio"); }}
           onGenerateSimilar={async (customPrompt, refImage) => {
             const style = canonicalizeSheetStyle((sheetData as UiSheetData).sheet_style || sheetStyle);
-            const promptText = customPrompt
-              ? `${compilePortraitPrompt(portraitPromptContext(sheetData as UiSheetData), style)} Additional direction: ${customPrompt}`
-              : compilePortraitPrompt(portraitPromptContext(sheetData as UiSheetData), style);
+            const promptText = compilePortraitPrompt(
+              portraitPromptContext(sheetData as UiSheetData), style,
+              { userInstruction: customPrompt || undefined },
+            );
             await generatePortraitImage(promptText, style, refImage || undefined, sheetData as UiSheetData);
           }}
         />

@@ -3,6 +3,7 @@ import path from "path";
 import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import dotenv from "dotenv";
 import { compilePortraitPrompt } from "./src/lib/prompts/generators";
+import { backgroundDirectiveForInstruction } from "./src/lib/themeBackgrounds";
 import { canonicalizeSheetStyle } from "./src/lib/themeMap";
 import { buildProceduralPortrait } from "./src/lib/portraitFallback";
 import { buildCTracesGoalPrompt } from "./src/lib/prompts/cTracesGoal";
@@ -262,6 +263,7 @@ Identity and inventory fidelity rules:
 ${suppliedInventory
   ? "- Inventory was supplied: character_data.inventory_items MUST echo exactly the supplied items, with the same count, order, and spelling. Do not add, remove, rename, split, or pad items."
   : "- Inventory was not supplied: infer 8-12 genre-appropriate items."}
+- visual_prompts.step_2_hero_portrait MUST place the character in a detailed background matching the Sheet Style theme (environment, props, lighting, and any background figures native to that world; vary the specific scene), never a plain studio backdrop, unless supplied lore explicitly instructs a different background, in which case follow the lore.
 
 You MUST output ONLY valid JSON matching this exact structure with no extra markdown blocks or conversational text:
 {
@@ -440,6 +442,7 @@ const handleImageGeneration = async (req: express.Request, res: express.Response
 
   const qualityDirective = [
     "Generate exactly one finished character portrait image.",
+    backgroundDirectiveForInstruction(ctx.style, `${ctx.name}|${ctx.charClass}|${ctx.lore}`, incomingPrompt),
     "Do not return UI mockups, stat panels, watermarks, captions, or split-screen collages.",
     `Use a vertical ${aspectRatio} composition at ${imageSize} fidelity.`,
     "Keep the full figure in frame, anatomically correct hands and feet, sharp costume detail.",

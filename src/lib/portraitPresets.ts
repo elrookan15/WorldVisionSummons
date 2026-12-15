@@ -1,4 +1,5 @@
 // Phase A3/A4/A6 — portrait variant, framing, and style presets.
+import { backgroundDirectiveForInstruction, hasExplicitBackgroundInstruction } from "./themeBackgrounds";
 // Pure data + prompt composition so it is unit-testable without the UI.
 
 export type FramingId = "bust" | "full-body" | "square" | "wide";
@@ -101,7 +102,13 @@ export function composePortraitPrompt(input: ComposePortraitPromptInput): Compos
     `${input.characterName}, ${input.sheetStyle} visual codex portrait`,
     variant ? variant.prompt : framing.prompt,
     style.prompt,
-    input.customPrompt?.trim() ?? "",
+    // Turnaround is a plain-background reference sheet by design; every
+    // other final image gets a Theme Engine background unless the user's
+    // custom prompt explicitly sets one.
+    variant?.id === "turnaround"
+      ? ""
+      : backgroundDirectiveForInstruction(input.sheetStyle, input.characterName, input.customPrompt),
+    hasExplicitBackgroundInstruction(input.customPrompt) ? "" : (input.customPrompt?.trim() ?? ""),
   ].filter(Boolean);
   return {
     prompt: parts.join(", "),

@@ -464,3 +464,17 @@
 - Risk: Medium-low — new gated AI endpoint reuses existing budget/auth gate; no merge/deploy in this change.
 - Recurrence Count: 1
 - Status: Active
+
+## [2026-12-15] Theme Engine final-image backgrounds
+- Category: portrait / theme-engine
+- Persona: frontend + API
+- File(s): src/lib/themeBackgrounds.ts, src/lib/prompts/generators.ts, src/lib/portraitPresets.ts, src/App.tsx, server.ts, src/__tests__/themeBackground.test.ts
+- Root Cause: Portrait prompts carried palette/lighting but no explicit scene background, so final images could land on plain or genre-mismatched backdrops.
+- Patch: Varied scene library for all 13 Theme Engine styles (Samurai: battlefield/village/bamboo/castle/camp/rice terraces with ashigaru, villagers, patrols; 8-Bit: tile-based pixel village/dungeon/overworld/battle with NPC/monster sprites), deterministic by character seed. compilePortraitPrompt, Portrait Studio compose, server image quality directive, and generate-sheet visual prompt all require theme-matched background. Explicit user background instruction overrides theme default; turnaround reference sheet stays plain by design.
+- Red Test: themeBackground.test.ts failed on missing module before implementation.
+- Green Test: 140/140 tests, lint, build pass (recorded in PR).
+- Regression Guard: themeBackground.test.ts pins Samurai variety, 8-Bit pixel background/figures, explicit override in compiler and Studio compose.
+- Residual Risk: Live image-model adherence to background directive unverified until deployed generation; explicit-instruction detection is keyword-based.
+- Risk: Low — prompt composition only.
+- Recurrence Count: 1
+- Status: Active
