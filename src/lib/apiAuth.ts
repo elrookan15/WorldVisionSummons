@@ -2,13 +2,15 @@
  * Shared-secret gate for Gemini proxy routes.
  *
  * - WVS_API_SECRET unset: allow when NODE_ENV !== "production"; fail-closed (403) in production.
- * - WVS_API_SECRET set: require matching X-WVS-API-Key or Authorization: Bearer <secret>.
+ * - WVS_API_SECRET set: require a server-issued HttpOnly session cookie
+ *   (HMAC-signed with the runtime secret, which never reaches the browser),
+ *   or matching X-WVS-API-Key / Authorization: Bearer for non-browser callers.
  *
- * This is a deploy gate against casual abuse, not end-user OAuth. Client-bundled
- * VITE_WVS_API_SECRET is visible in the browser — use only as a shared gate key.
+ * This is a deploy gate against casual abuse, not end-user OAuth. The secret
+ * lives only in Secret Manager / runtime env (Cloud Run --set-secrets).
  */
 
-import { timingSafeEqual } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import type { Request, Response, NextFunction } from "express";
 
 // Browser-safe constant lives in ./wvsApiKey.ts so the Vite client bundle
@@ -41,6 +43,42 @@ export function sharedSecretMatches(provided: string, secret: string): boolean {
   const b = Buffer.from(secret, "utf8");
   if (a.length !== b.length) return false;
   return timingSafeEqual(a, b);
+}
+
+export const WVS_SESSION_COOKIE = "wvs_session";
+const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+
+function signSession(expiresAt: number, secret: string): string {
+  return createHmac("sha256", secret).update(`wvs-session:${expiresAt}`).digest("base64url");
+}
+
+/** Cookie value only (no secret material): "<expiresAtMs>.<hmac>". */
+export function issueWvsSessionCookie(secret: string, now = Date.now()): string {
+  const expiresAt = now + SESSION_TTL_MS;
+  return `${expiresAt}.${signSession(expiresAt, secret)}`;
+}
+
+export function wvsSessionCookieHeader(secret: string, secure: boolean): string {
+  const attrs = [
+    `${WVS_SESSION_COOKIE}=${issueWvsSessionCookie(secret)}`,
+    "Path=/", "HttpOnly", "SameSite=Strict",
+    `Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}`,
+  ];
+  if (secure) attrs.push("Secure");
+  return attrs.join("; ");
+}
+
+function sessionCookieValid(headers: HeaderReader, secret: string, now = Date.now()): boolean {
+  const raw = headers.get("cookie") || headers.get("Cookie");
+  if (!raw) return false;
+  const pair = raw.split(";").map((c) => c.trim()).find((c) => c.startsWith(`${WVS_SESSION_COOKIE}=`));
+  if (!pair) return false;
+  const value = pair.slice(WVS_SESSION_COOKIE.length + 1);
+  const dot = value.indexOf(".");
+  if (dot <= 0) return false;
+  const expiresAt = Number(value.slice(0, dot));
+  if (!Number.isFinite(expiresAt) || expiresAt <= now) return false;
+  return sharedSecretMatches(value.slice(dot + 1), signSession(expiresAt, secret));
 }
 
 function readProvidedSecret(headers: HeaderReader): string | undefined {
@@ -85,6 +123,7 @@ export function evaluateApiAuth(
     return { ok: true };
   }
 
+  if (sessionCookieValid(headers, secret)) return { ok: true };
   const provided = readProvidedSecret(headers);
   if (!provided || !sharedSecretMatches(provided, secret)) {
     return {
@@ -92,14 +131,39 @@ export function evaluateApiAuth(
       status: 401,
       code: "UNAUTHORIZED",
       message:
-        "Missing or invalid API credentials. Send header X-WVS-API-Key (or Authorization: Bearer) matching WVS_API_SECRET.",
+        "Missing or invalid API credentials. Load the app first for a session cookie, or send X-WVS-API-Key matching WVS_API_SECRET.",
     };
   }
   return { ok: true };
 }
 
+/**
+ * Issue/refresh the session cookie on page loads so the browser can call the
+ * gated API without ever seeing WVS_API_SECRET. No-op when secret unset.
+ */
+export function issueWvsSession(req: Request, res: Response, next: NextFunction): void {
+  const secret = process.env.WVS_API_SECRET?.trim();
+  if (secret && !sessionCookieValid({ get: (n) => req.header(n) }, secret)) {
+    const secure = req.secure || req.header("x-forwarded-proto") === "https";
+    res.setHeader("Set-Cookie", wvsSessionCookieHeader(secret, secure));
+  }
+  next();
+}
+
 /** Express middleware — apply to /api/generate-*, /api/chat, /api/summons/* AI routes. */
 export function requireWvsApiAuth(req: Request, res: Response, next: NextFunction): void {
+  // Cookie auth is ambient: reject cross-origin browser calls (CSRF/abuse).
+  // Header-secret callers are non-browser and exempt.
+  const origin = req.header("origin");
+  const hasHeaderSecret = Boolean(req.header(WVS_API_KEY_HEADER) || req.header("authorization"));
+  if (origin && !hasHeaderSecret) {
+    let originHost = "";
+    try { originHost = new URL(origin).host; } catch { originHost = ""; }
+    if (!originHost || originHost !== req.header("host")) {
+      res.status(403).json({ error: "CROSS_ORIGIN", message: "Cross-origin API calls are not allowed." });
+      return;
+    }
+  }
   const result = evaluateApiAuth({
     get: (name) => req.header(name),
   });

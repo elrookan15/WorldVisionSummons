@@ -43,7 +43,7 @@ export class NanoBananaProvider implements ImageGenerationProvider {
     // static replacement of the literal `import.meta.env.VAR` pattern.
     const metaEnv = import.meta.env;
     this.apiUrl = apiUrl || metaEnv.VITE_NANO_BANANA_API_URL || '/api/generate-image';
-    this.apiKey = apiKey || metaEnv.VITE_NANO_BANANA_API_KEY || '';
+    this.apiKey = apiKey || ''; // never bake provider keys into the browser bundle
   }
 
   /**
