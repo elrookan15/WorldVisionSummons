@@ -20,6 +20,7 @@ interface ImageEditorModalProps {
   sheetStyle?: string;
   onSave: (newImageUrl: string) => void;
   onClose: () => void;
+  initialSection?: "style";
   onGenerateSimilar?: (promptExtension: string, refImage?: string | null) => Promise<void>;
 }
 
@@ -28,7 +29,8 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   characterName,
   sheetStyle = "Gothic Dark Fantasy",
   onSave,
-  onClose
+  onClose,
+  initialSection
 }) => {
   const [activeTab, setActiveTab] = useState<"sideBySide" | "canvasTuning">("sideBySide");
 
@@ -59,6 +61,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   const [generationEngine, setGenerationEngine] = useState<string>("NanoBanana Neural V2");
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const styleSectionRef = useRef<HTMLDivElement>(null);
   const [previewSrc, setPreviewSrc] = useState<string>(imageUrl);
   const [downloadError, setDownloadError] = useState("");
   const [framing, setFraming] = useState<FramingId>("bust");
@@ -108,6 +111,15 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       setPreviewSrc(canvas.toDataURL("image/jpeg", 0.95));
     };
   };
+
+  useEffect(() => {
+    if (initialSection === "style") {
+      const frame = window.requestAnimationFrame(() => {
+        styleSectionRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+      });
+      return () => window.cancelAnimationFrame(frame);
+    }
+  }, [initialSection]);
 
   useEffect(() => {
     applyFilters();
@@ -385,7 +397,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
                     </button>
                   ))}
                 </div>
-                <div className="flex flex-wrap items-center gap-1.5">
+                <div ref={styleSectionRef} className="flex flex-wrap items-center gap-1.5 scroll-mt-6" aria-label="Portrait style">
                   <span className="text-[10px] font-mono uppercase text-stone-500 w-16">Style</span>
                   {STYLE_PRESETS.map((sp) => (
                     <button key={sp.id} onClick={() => setStylePreset(sp.id)} disabled={isSynthesizing}
@@ -413,6 +425,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
                     </button>
                   ))}
                   <button
+                    disabled={!(synthesizedImage || imageUrl)}
                     onClick={async () => {
                       setTokenError("");
                       try {

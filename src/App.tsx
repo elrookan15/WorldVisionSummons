@@ -5,7 +5,7 @@ import {
   Bookmark, Eye, Terminal, Flame, Award, Heart, ShieldAlert,
   BookMarked, Beaker, ChartColumn, Cog, Crown, EyeOff, Feather,
   Moon, Truck, Users, FileSpreadsheet, LogIn, LogOut,
-  Star, Dices, Eraser, Dna, Layers, Flower2
+  Star, Dices, Eraser, Dna, Layers, Flower2, Palette
 } from "lucide-react";
 import { CharacterSheetData, SheetPreset } from "./types";
 import StatsRadarComparison from "./components/StatsRadarComparison";
@@ -23,6 +23,7 @@ import { exportCharacterToGoogleSheet, importCharacterFromGoogleSheet } from "./
 import { compilePortraitPrompt } from "./lib/prompts/generators";
 import { withWvsApiHeaders } from "./lib/apiClientHeaders";
 import { generateFedorovInstantCharacter } from "./lib/fedorovInstantGenerator";
+import { buildQuickPresetSheet } from "./lib/quickPreset";
 import {
   createBlankSheetData,
   loadSavedDraft,
@@ -37,7 +38,7 @@ import { sheetPageBackgroundCssVars } from "./lib/sheetPageBackgrounds";
 import { clampResource, mapGeneratedSheetToUi, mergeImportedSheet, portraitPromptContext, UiSheetData } from "./lib/sheetMapper";
 import { buildProceduralPortrait } from "./lib/portraitFallback";
 import { downloadPortrait } from "./lib/portraitDownload";
-import { framingById, FRAMING_PRESETS, type FramingId } from "./lib/portraitPresets";
+import { framingById, FRAMING_PRESETS, STYLE_PRESETS, type FramingId } from "./lib/portraitPresets";
 import {
   buildReferenceSet,
   characterKeyFor,
@@ -713,9 +714,17 @@ export default function App() {
     typeof initialDraft?.imageUrl === "string" ? initialDraft.imageUrl : null
   );
   const [imageEngine, setImageEngine] = useState<string | null>(null);
+  // Quick-preset selection blanks the portrait (no procedural fallback,
+  // no stale variants/keeper) until Summon / Generate Sheet is chosen.
+  const [portraitAwaitingSummon, setPortraitAwaitingSummon] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
   const [generatingImage, setGeneratingImage] = useState(false);
   const [showImageEditor, setShowImageEditor] = useState(false);
+  const [imageEditorInitialSection, setImageEditorInitialSection] = useState<"style" | undefined>(undefined);
+  const openPortraitStudio = (section?: "style") => {
+    setImageEditorInitialSection(section);
+    setShowImageEditor(true);
+  };
   const [showChatModal, setShowChatModal] = useState(false);
   const [activePresetName, setActivePresetName] = useState<string>(initialDraft?.activePresetName ?? "");
   const [draftSaveStatus, setDraftSaveStatus] = useState<"saved" | "saving" | "cleared" | "idle">(
@@ -820,6 +829,7 @@ export default function App() {
   const loadFromCodex = (entry: CodexEntry) => {
     setSheetData(entry.sheetData);
     setActiveCodexId(entry.id);
+    setPortraitAwaitingSummon(false);
     setImageUrl(entry.portraitUrl);
     const resolvedTheme = THEMES.some((t) => t.id === entry.themeId)
       ? entry.themeId
@@ -852,6 +862,11 @@ export default function App() {
   lockRef.current = { identityLock, lockStrength };
 
   useEffect(() => {
+    if (portraitAwaitingSummon) {
+      setPortraitVariants([]);
+      setHistoryLoading(false);
+      return;
+    }
     let cancelled = false;
     setHistoryLoading(true);
     loadVariants(portraitCharacterKey)
@@ -867,7 +882,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [portraitCharacterKey]);
+  }, [portraitCharacterKey, portraitAwaitingSummon]);
 
   const recordPortraitVariant = (url: string, source: PortraitVariant["source"]) => {
     void recordVariant({
@@ -1040,6 +1055,18 @@ export default function App() {
     });
   };
 
+  const autofillContext = () => ({
+    name: sheetData.name || characterName,
+    characterClass: sheetData.overview.classRole || characterClass,
+    sheetStyle,
+    lore: sheetData.lore.backstory || characterLore,
+    origin: sheetData.overview.origin,
+    faction: sheetData.overview.faction,
+    race: sheetData.overview.race,
+    level: characterLevel || sheetData.overview.level,
+    sheet: sheetData,
+  });
+
   /** Functional adjust so rapid +/- clicks don't collapse on a stale sheetData closure. */
   const adjustDerivedResource = (
     currentKey: "hpCurrent" | "resourceCurrent",
@@ -1074,13 +1101,32 @@ export default function App() {
 
   const applyPreset = (preset: SheetPreset) => {
     const style = canonicalizeSheetStyle(preset.style);
+    const sheet = buildQuickPresetSheet(preset);
     setActivePresetName(preset.name);
     setCharacterName(preset.charName);
     setCharacterClass(preset.charClass);
+    setCharacterLevel(String(sheet.derivedStats.level));
     setCharacterLore(preset.lore);
     setInventoryItems(preset.items);
     setSheetStyle(style);
     setThemeId(themeIdForStyle(style));
+    // ALL sections change to the preset character; nothing of the
+    // previous character survives in any category.
+    setSheetData(sheet);
+    // Previous generated image cleared; portrait stays blank (variants,
+    // keeper, and identity lock included) until Summon / Generate Sheet.
+    setImageUrl(null);
+    setImageEngine(null);
+    setImageError(null);
+    setPortraitVariants([]);
+    setIdentityLock(false);
+    setActiveCodexId(null);
+    setPortraitAwaitingSummon(true);
+    setRunState("draft");
+    setCurrentStep(0);
+    setLoading(false);
+    setGeneratingImage(false);
+    setShowImageEditor(false);
   };
 
   const handleApplyProposal = (proposal: {
@@ -1172,6 +1218,7 @@ export default function App() {
     setCurrentStep(9);
     setLoading(false);
     setImageError(null);
+    setPortraitAwaitingSummon(false);
     setImageUrl(buildProceduralPortrait({
       name: generated.characterName,
       charClass: generated.characterClass,
@@ -1194,6 +1241,7 @@ export default function App() {
 
   // Summon / Generate via Gemini API backend
   const handleSummon = async () => {
+    setPortraitAwaitingSummon(false);
     setLoading(true);
     setRunState("validating");
     setCurrentStep(1);
@@ -1280,6 +1328,7 @@ export default function App() {
     referenceImage?: string,
     contextOverride?: UiSheetData
   ) => {
+    setPortraitAwaitingSummon(false);
     setGeneratingImage(true);
     setImageError(null);
     const startedAt = Date.now();
@@ -1378,7 +1427,7 @@ export default function App() {
     }
   };
 
-  const portraitSrc = imageUrl || buildProceduralPortrait({
+  const portraitSrc = portraitAwaitingSummon && !imageUrl ? null : imageUrl || buildProceduralPortrait({
     name: sheetData.name,
     charClass: sheetData.overview.classRole,
     style: (sheetData as UiSheetData).sheet_style || sheetStyle,
@@ -1626,11 +1675,11 @@ export default function App() {
                 onClick={() => setShowChatModal(true)}
                 className="no-print shrink-0 flex items-center gap-1.5 px-2.5 sm:px-4 h-8 sm:h-9 rounded-full border transition hover:scale-[1.02]"
                 style={{ backgroundColor: c.card, borderColor: c.border, color: c.text }}
-                title="Ask Federov AI"
-                aria-label="Ask Federov AI"
+                title="Liacorian Bibori — World Master"
+                aria-label="Liacorian Bibori — World Master"
               >
                 <Terminal className="w-3.5 h-3.5 shrink-0" style={{ color: c.accent }} />
-                <span className="mono text-[11px] font-semibold hidden md:inline">Ask Federov AI</span>
+                <span className="mono text-[11px] font-semibold hidden md:inline">Liacorian Bibori — World Master</span>
               </button>
 
               <button
@@ -1975,6 +2024,7 @@ export default function App() {
 
             <div>
               <label className="block mono text-[10px] uppercase font-semibold mb-1.5" style={{ color: c.muted }}>Character Name (Optional)</label>
+              <AutoFillButton categoryId="summon.name" label="Character Name" currentValue={characterName} onApply={(v: string) => { setCharacterName(v); updateField("name", v); }} c={c} getContext={autofillContext} />
               <input
                 type="text"
                 value={characterName}
@@ -1987,6 +2037,7 @@ export default function App() {
 
             <div>
               <label className="block mono text-[10px] uppercase font-semibold mb-1.5" style={{ color: c.muted }}>Visual Codex Genre ({CANONICAL_SHEET_STYLES.length} Styles)</label>
+              <AutoFillButton categoryId="summon.style" label="Visual Codex Genre" currentValue={sheetStyle} onApply={(v: string) => { const st = canonicalizeSheetStyle(v); setSheetStyle(st); setThemeId(themeIdForStyle(st)); updateField("sheet_style", st); }} c={c} getContext={autofillContext} />
               <select
                 value={sheetStyle}
                 onChange={e => {
@@ -2006,6 +2057,7 @@ export default function App() {
 
             <div>
               <label className="block mono text-[10px] uppercase font-semibold mb-1.5" style={{ color: c.muted }}>Character Class / Archetype</label>
+              <AutoFillButton categoryId="summon.class" label="Character Class / Archetype" currentValue={characterClass} onApply={(v: string) => { setCharacterClass(v); updateField("overview.classRole", v); }} c={c} getContext={autofillContext} />
               <input
                 type="text"
                 value={characterClass}
@@ -2018,6 +2070,7 @@ export default function App() {
 
             <div>
               <label className="block mono text-[10px] uppercase font-semibold mb-1.5" style={{ color: c.muted }}>Level / Tier (1-30)</label>
+              <AutoFillButton categoryId="summon.level" label="Level / Tier" currentValue={characterLevel} onApply={(v: string) => setCharacterLevel(String(Math.max(1, Math.min(30, parseInt(v) || 1))))} c={c} getContext={autofillContext} />
               <input
                 type="number"
                 min="1"
@@ -2031,6 +2084,7 @@ export default function App() {
 
             <div className="md:col-span-2">
               <label className="block mono text-[10px] uppercase font-semibold mb-1.5" style={{ color: c.muted }}>Character Lore (2-3 sentences)</label>
+              <AutoFillButton categoryId="summon.lore" label="Character Lore" currentValue={characterLore} onApply={(v: string) => { setCharacterLore(v); updateField("lore.backstory", v); }} c={c} getContext={autofillContext} />
               <textarea
                 value={characterLore}
                 onChange={e => setCharacterLore(e.target.value)}
@@ -2043,6 +2097,7 @@ export default function App() {
 
             <div>
               <label className="block mono text-[10px] uppercase font-semibold mb-1.5" style={{ color: c.muted }}>Inventory Items (Comma separated)</label>
+              <AutoFillButton categoryId="summon.inventory" label="Inventory Items" currentValue={inventoryItems} onApply={(v: string) => setInventoryItems(v)} c={c} getContext={autofillContext} />
               <input
                 type="text"
                 value={inventoryItems}
@@ -2102,6 +2157,21 @@ export default function App() {
               </button>
             </div>
           </div>
+
+          <button
+            type="button"
+            onClick={() => openPortraitStudio("style")}
+            className="no-print mt-4 w-full rounded-xl border px-4 py-3 font-bold shadow-md transition hover:scale-[1.01] active:scale-[0.99] flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-3"
+            style={{ backgroundColor: c.accent, borderColor: c.borderStrong, color: c.accentText }}
+            aria-label={`Portrait Style, ${STYLE_PRESETS.filter((preset) => preset.id !== "none").length} styles`}
+            title="Open Portrait Studio at the style picker"
+          >
+            <span className="flex items-center gap-2">
+              <Palette className="w-4 h-4" />
+              Portrait Style — {STYLE_PRESETS.filter((preset) => preset.id !== "none").length} styles
+            </span>
+            <span className="mono text-[10px] font-semibold opacity-80">Noir · Claymation · Watercolor · and more</span>
+          </button>
         </div>
       </div>
 
@@ -2110,7 +2180,13 @@ export default function App() {
         <div className="flex flex-col lg:flex-row gap-6 lg:gap-10 items-end border-b pb-10" style={{ borderColor: c.border }}>
           <div className="hero-cameo no-print">
             <div className="portrait-frame">
-              <img src={portraitSrc} alt={`${sheetData.name} cameo`} />
+              {portraitSrc ? (
+                <img src={portraitSrc} alt={`${sheetData.name} cameo`} />
+              ) : (
+                <div className="flex h-full min-h-[160px] w-full items-center justify-center px-4 text-center" aria-label="No portrait yet">
+                  <span className="mono text-[9px] tracking-[0.2em] uppercase" style={{ color: c.muted }}>No portrait yet</span>
+                </div>
+              )}
             </div>
           </div>
           <div className="flex-1 min-w-0">
@@ -2125,9 +2201,11 @@ export default function App() {
               className="display text-[36px] md:text-[64px] leading-[0.9] tracking-[-0.03em] w-full placeholder:opacity-30 font-light min-w-0"
               style={{ fontFamily: currentTheme.fonts.display, color: c.text }}
             />
+            <AutoFillButton categoryId="name" label="Character Name" currentValue={sheetData.name} onApply={(v: string) => { updateField("name", v); setCharacterName(v); }} c={c} getContext={autofillContext} />
             <div className="mt-6 flex flex-col sm:flex-row flex-wrap gap-6">
               <div className="flex-1 min-w-0">
                 <label className="block mono text-[10px] tracking-[0.15em] uppercase mb-1" style={{ color: c.muted }}>Title / Epithet</label>
+                <AutoFillButton categoryId="title" label="Title / Epithet" currentValue={sheetData.title} onApply={(v: string) => updateField("title", v)} c={c} getContext={autofillContext} />
                 <input
                   value={sheetData.title}
                   onChange={(e) => updateField("title", e.target.value)}
@@ -2137,6 +2215,7 @@ export default function App() {
               </div>
               <div className="w-full sm:w-[180px] shrink-0">
                 <label className="block mono text-[10px] tracking-[0.15em] uppercase mb-1" style={{ color: c.muted }}>Keeper / Player</label>
+                <AutoFillButton categoryId="player" label="Keeper / Player" currentValue={sheetData.player} onApply={(v: string) => updateField("player", v)} c={c} getContext={autofillContext} />
                 <input
                   value={sheetData.player}
                   onChange={(e) => updateField("player", e.target.value)}
@@ -2234,6 +2313,7 @@ export default function App() {
               }).map(([key, label]) => (
                 <div key={key} className="overview-tile sheet-card border p-5 transition" style={{ backgroundColor: c.card, borderColor: c.border }}>
                   <div className="mono text-[10px] tracking-[0.14em] uppercase mb-3" style={{ color: c.muted }}>{label}</div>
+                  <AutoFillButton categoryId={`overview.${key}`} label={label} currentValue={(sheetData.overview as any)[key]} onApply={(v: string) => updateField(`overview.${key}`, v)} c={c} getContext={autofillContext} />
                   <input
                     value={(sheetData.overview as any)[key]}
                     onChange={(e) => updateField(`overview.${key}`, e.target.value)}
@@ -2244,6 +2324,7 @@ export default function App() {
               ))}
               <div className="overview-quote sheet-card border" style={{ backgroundColor: c.card2, borderColor: c.borderStrong, color: c.text }}>
                 <div className="mono text-[10px] tracking-[0.18em] uppercase mb-2" style={{ color: c.clash }}>Pull quote</div>
+                <AutoFillButton categoryId="personality.speech" label="Pull Quote" currentValue={sheetData.personality.speech} onApply={(v: string) => updateField("personality.speech", v)} c={c} getContext={autofillContext} />
                 <textarea
                   value={sheetData.personality.speech}
                   onChange={(e) => updateField("personality.speech", e.target.value)}
@@ -2291,14 +2372,16 @@ export default function App() {
                       <span>Reroll Portrait</span>
                     </button>
                     <button
-                      onClick={() => setShowImageEditor(true)}
+                      onClick={() => openPortraitStudio()}
                       className="mono text-[9px] px-2 py-0.5 rounded border transition hover:opacity-80"
                       style={{ borderColor: c.borderStrong, color: c.accent, backgroundColor: c.bg2 }}
                     >
                       Edit
                     </button>
                     <button
+                      disabled={!portraitSrc}
                       onClick={() => {
+                        if (!portraitSrc) return;
                         void downloadPortrait(portraitSrc, sheetData.name).catch((error: unknown) => {
                           setImageError(error instanceof Error ? error.message : "Portrait download failed.");
                         });
@@ -2313,7 +2396,16 @@ export default function App() {
                   </div>
                 </div>
                 <div className="portrait-frame relative bg-black">
-                  <img src={portraitSrc} alt="Hero Portrait" />
+                  {portraitSrc ? (
+                    <img src={portraitSrc} alt="Hero Portrait" />
+                  ) : (
+                    <div className="flex h-full min-h-[320px] w-full flex-col items-center justify-center gap-2 px-6 text-center" aria-label="No portrait yet">
+                      <span className="mono text-[10px] tracking-[0.2em] uppercase" style={{ color: c.muted }}>No portrait yet</span>
+                      <span className="mono text-[10px] leading-relaxed" style={{ color: c.muted }}>
+                        Preset loaded into every section. Select Summon / Generate Sheet to create the image.
+                      </span>
+                    </div>
+                  )}
                   {generatingImage && (
                     <div className="absolute inset-0 bg-black/70 backdrop-blur-sm flex flex-col items-center justify-center gap-2">
                       <RefreshCw className="w-6 h-6 animate-spin text-amber-400" />
@@ -2368,7 +2460,7 @@ export default function App() {
                         return (
                           <div key={variant.id} className="relative shrink-0">
                             <button
-                              onClick={() => setImageUrl(variant.imageUrl)}
+                              onClick={() => { setPortraitAwaitingSummon(false); setImageUrl(variant.imageUrl); }}
                               title={isCurrent ? "Current portrait" : "Restore this variant"}
                               className="block rounded overflow-hidden border"
                               style={{ borderColor: isCurrent ? c.accent : c.borderStrong, borderWidth: isCurrent ? 2 : 1 }}
@@ -2399,8 +2491,8 @@ export default function App() {
                   )}
                 </div>
                 <div className="grid grid-cols-2 gap-3">
-                  <FieldBox label="Height" value={sheetData.physical.height} onChange={(v: string) => updateField("physical.height", v)} c={c} />
-                  <FieldBox label="Weight" value={sheetData.physical.weight} onChange={(v: string) => updateField("physical.weight", v)} c={c} />
+                  <FieldBox label="Height" value={sheetData.physical.height} onChange={(v: string) => updateField("physical.height", v)} c={c} categoryId="physical.height" getContext={autofillContext} />
+                  <FieldBox label="Weight" value={sheetData.physical.weight} onChange={(v: string) => updateField("physical.weight", v)} c={c} categoryId="physical.weight" getContext={autofillContext} />
                 </div>
               </div>
 
@@ -2435,6 +2527,7 @@ export default function App() {
                           </span>
                         )}
                       </div>
+                      <AutoFillButton categoryId={`physical.${key}`} label={label} currentValue={(sheetData.physical as any)[key]} onApply={(v: string) => updateField(`physical.${key}`, v)} c={c} getContext={autofillContext} />
                       <textarea
                         value={(sheetData.physical as any)[key]}
                         onChange={(e) => updateField(`physical.${key}`, e.target.value)}
@@ -2455,26 +2548,26 @@ export default function App() {
             <div className="lore-manuscript">
               <div className="lore-backstory sheet-card border" style={{ backgroundColor: c.card2, borderColor: c.borderStrong, color: c.text, boxShadow: `0 24px 70px ${c.shadow}` }}>
                 <p className="lore-kicker mono text-[10px] tracking-[0.28em] uppercase mb-4" style={{ color: c.clash }}>Folio I · Recorded history</p>
-                <TextAreaField label="Detailed Backstory" value={sheetData.lore.backstory} onChange={(v: string) => updateField("lore.backstory", v)} rows={10} c={c} />
+                <TextAreaField label="Detailed Backstory" categoryId="lore.backstory" getContext={autofillContext} value={sheetData.lore.backstory} onChange={(v: string) => updateField("lore.backstory", v)} rows={10} c={c} />
               </div>
               <div className="lore-stack">
                 <div className="sheet-card border p-5" style={{ backgroundColor: c.card, borderColor: c.border }}>
-                  <TextAreaField label="Childhood" value={sheetData.lore.childhood} onChange={(v: string) => updateField("lore.childhood", v)} rows={3} c={c} />
+                  <TextAreaField label="Childhood" categoryId="lore.childhood" getContext={autofillContext} value={sheetData.lore.childhood} onChange={(v: string) => updateField("lore.childhood", v)} rows={3} c={c} />
                 </div>
                 <div className="sheet-card border p-5" style={{ backgroundColor: c.card, borderColor: c.border }}>
-                  <TextAreaField label="Formative Events" value={sheetData.lore.formative} onChange={(v: string) => updateField("lore.formative", v)} rows={3} c={c} />
+                  <TextAreaField label="Formative Events" categoryId="lore.formative" getContext={autofillContext} value={sheetData.lore.formative} onChange={(v: string) => updateField("lore.formative", v)} rows={3} c={c} />
                 </div>
               </div>
             </div>
             <div className="lore-footer">
               <div className="sheet-card border p-5" style={{ backgroundColor: c.card, borderColor: c.border }}>
-                <TextAreaField label="Motivations" value={sheetData.lore.motivations} onChange={(v: string) => updateField("lore.motivations", v)} rows={3} c={c} />
+                <TextAreaField label="Motivations" categoryId="lore.motivations" getContext={autofillContext} value={sheetData.lore.motivations} onChange={(v: string) => updateField("lore.motivations", v)} rows={3} c={c} />
               </div>
               <div className="sheet-card border p-5" style={{ backgroundColor: c.card, borderColor: c.border }}>
-                <TextAreaField label="Secrets" value={sheetData.lore.secrets} onChange={(v: string) => updateField("lore.secrets", v)} rows={3} c={c} />
+                <TextAreaField label="Secrets" categoryId="lore.secrets" getContext={autofillContext} value={sheetData.lore.secrets} onChange={(v: string) => updateField("lore.secrets", v)} rows={3} c={c} />
               </div>
               <div className="sheet-card border p-5" style={{ backgroundColor: c.card, borderColor: c.border }}>
-                <TextAreaField label="World Context" value={sheetData.lore.world} onChange={(v: string) => updateField("lore.world", v)} rows={3} c={c} />
+                <TextAreaField label="World Context" categoryId="lore.world" getContext={autofillContext} value={sheetData.lore.world} onChange={(v: string) => updateField("lore.world", v)} rows={3} c={c} />
               </div>
             </div>
           </section>
@@ -2490,6 +2583,7 @@ export default function App() {
                     <div className="ability-body">
                       <div className="flex items-center justify-between mb-3">
                         <span className="mono text-[10px] tracking-[0.22em] uppercase" style={{ color: c.muted }}>Manifestation {String(idx + 1).padStart(2, "0")}</span>
+                        <AutoFillButton categoryId="abilities.type" label="Ability Type" currentValue={ability.type} onApply={(v: string) => { const ab=[...sheetData.abilities]; ab[idx]={...ab[idx],type:v}; updateField("abilities",ab); }} c={c} getContext={autofillContext} />
                         <input
                           value={ability.type}
                           onChange={(e) => {
@@ -2501,6 +2595,7 @@ export default function App() {
                           style={{ backgroundColor: c.bg2, borderColor: c.border, color: c.accent }}
                         />
                       </div>
+                      <AutoFillButton categoryId="abilities.name" label="Ability Name" currentValue={ability.name} onApply={(v: string) => { const ab=[...sheetData.abilities]; ab[idx]={...ab[idx],name:v}; updateField("abilities",ab); }} c={c} getContext={autofillContext} />
                       <input
                         value={ability.name}
                         onChange={(e) => {
@@ -2511,6 +2606,7 @@ export default function App() {
                         className="w-full display text-[22px] mb-2 border-b pb-1"
                         style={{ fontFamily: currentTheme.fonts.display, borderColor: c.border, color: c.text }}
                       />
+                      <AutoFillButton categoryId="abilities.desc" label="Ability Description" currentValue={ability.desc} onApply={(v: string) => { const ab=[...sheetData.abilities]; ab[idx]={...ab[idx],desc:v}; updateField("abilities",ab); }} c={c} getContext={autofillContext} />
                       <textarea
                         value={ability.desc}
                         onChange={(e) => {
@@ -2522,6 +2618,18 @@ export default function App() {
                         className="w-full text-[14px] leading-[1.55] resize-none bg-transparent"
                         style={{ color: c.muted }}
                       />
+                      <div className="grid grid-cols-2 gap-3 mt-2">
+                        <div>
+                          <div className="mono text-[9px] uppercase" style={{ color: c.muted }}>Cooldown</div>
+                          <AutoFillButton categoryId="abilities.cooldown" label="Ability Cooldown" currentValue={ability.cooldown} onApply={(v: string) => { const ab=[...sheetData.abilities]; ab[idx]={...ab[idx],cooldown:v}; updateField("abilities",ab); }} c={c} getContext={autofillContext} />
+                          <input value={ability.cooldown} onChange={(e) => { const ab=[...sheetData.abilities]; ab[idx]={...ab[idx],cooldown:e.target.value}; updateField("abilities",ab); }} className="w-full bg-transparent border-b pb-1 text-sm" style={{ borderColor: c.border, color: c.text }} />
+                        </div>
+                        <div>
+                          <div className="mono text-[9px] uppercase" style={{ color: c.muted }}>Cost</div>
+                          <AutoFillButton categoryId="abilities.cost" label="Ability Cost" currentValue={ability.cost} onApply={(v: string) => { const ab=[...sheetData.abilities]; ab[idx]={...ab[idx],cost:v}; updateField("abilities",ab); }} c={c} getContext={autofillContext} />
+                          <input value={ability.cost} onChange={(e) => { const ab=[...sheetData.abilities]; ab[idx]={...ab[idx],cost:e.target.value}; updateField("abilities",ab); }} className="w-full bg-transparent border-b pb-1 text-sm" style={{ borderColor: c.border, color: c.text }} />
+                        </div>
+                      </div>
                     </div>
                   </div>
                 ))}
@@ -2536,6 +2644,7 @@ export default function App() {
                     {sheetData.skills.map((sk, idx) => (
                       <div key={idx}>
                         <div className="flex justify-between mb-1">
+                          <AutoFillButton categoryId="skills.name" label="Skill Proficiency" currentValue={sk.name} onApply={(v: string) => { const sks=[...sheetData.skills]; sks[idx]={...sks[idx],name:v}; updateField("skills",sks); }} c={c} getContext={autofillContext} />
                           <input
                             value={sk.name}
                             onChange={(e) => {
@@ -2564,6 +2673,7 @@ export default function App() {
 
                 <div className="skill-panel sheet-card border" style={{ backgroundColor: c.card2, borderColor: c.border }}>
                   <div className="mono text-[10px] tracking-[0.14em] uppercase mb-3" style={{ color: c.muted }}>System & Magic Rules</div>
+                  <AutoFillButton categoryId="magic" label="System & Magic Rules" currentValue={sheetData.magic} onApply={(v: string) => updateField("magic", v)} c={c} getContext={autofillContext} />
                   <textarea
                     value={sheetData.magic}
                     onChange={(e) => updateField("magic", e.target.value)}
@@ -2571,6 +2681,11 @@ export default function App() {
                     className="w-full text-[14px] leading-[1.6] resize-none bg-transparent"
                     style={{ color: c.text }}
                   />
+                </div>
+                <div className="skill-panel sheet-card border" style={{ backgroundColor: c.card, borderColor: c.border }}>
+                  <div className="mono text-[10px] tracking-[0.14em] uppercase mb-3" style={{ color: c.muted }}>Weaknesses</div>
+                  <AutoFillButton categoryId="weaknesses" label="Weaknesses" currentValue={sheetData.weaknesses} onApply={(v: string) => updateField("weaknesses", v)} c={c} getContext={autofillContext} />
+                  <textarea value={sheetData.weaknesses} onChange={(e) => updateField("weaknesses", e.target.value)} rows={4} className="w-full text-[14px] leading-[1.6] resize-none bg-transparent" style={{ color: c.text }} />
                 </div>
               </div>
             </div>
@@ -2602,6 +2717,7 @@ export default function App() {
                       </div>
                       <div className="mono text-[9px] mb-3" style={{ color: c.muted2 }}>{item.desc}</div>
                     </div>
+                    <AutoFillButton categoryId={`equipment.${item.k}`} label={item.label} currentValue={val} onApply={(v: string) => updateField(`equipment.${item.k}`, v)} c={c} getContext={autofillContext} />
                     <textarea
                       value={val}
                       onChange={(e) => updateField(`equipment.${item.k}`, e.target.value)}
@@ -2648,6 +2764,7 @@ export default function App() {
                       <div className="mono text-[10px] font-bold uppercase tracking-wider truncate" style={{ color: c.text }}>{trait.label}</div>
                     </div>
                     <div className="mono text-[8px] mb-2" style={{ color: c.muted2 }}>{trait.sub}</div>
+                    <AutoFillButton categoryId={`signatureAttributes.${trait.k}`} label={trait.label} currentValue={val} onApply={(v: string) => updateField(`signatureAttributes.${trait.k}`, v)} c={c} getContext={autofillContext} />
                     <textarea
                       value={val}
                       onChange={e => updateField(`signatureAttributes.${trait.k}`, e.target.value)}
@@ -2671,6 +2788,7 @@ export default function App() {
               ].map((item) => (
                 <div key={item.k} className="sheet-card border p-5" style={{ backgroundColor: c.card, borderColor: c.border }}>
                   <div className="mono text-[10px] tracking-[0.14em] uppercase mb-3 font-semibold" style={{ color: c.muted }}>{item.label}</div>
+                  <AutoFillButton categoryId={`personality.${item.k}`} label={item.label} currentValue={(sheetData.personality as any)[item.k]} onApply={(v: string) => updateField(`personality.${item.k}`, v)} c={c} getContext={autofillContext} />
                   <textarea
                     value={(sheetData.personality as any)[item.k]}
                     onChange={(e) => updateField(`personality.${item.k}`, e.target.value)}
@@ -2696,6 +2814,7 @@ export default function App() {
                 <div key={item.k} className="bond-file sheet-card border p-5" style={{ backgroundColor: c.card, borderColor: c.border }}>
                   <span className="bond-tab mono" style={{ backgroundColor: c.accent, color: c.accentText }}>{item.tab}</span>
                   <div className="mono text-[10px] tracking-[0.14em] uppercase mb-3 font-semibold" style={{ color: c.muted }}>{item.label}</div>
+                  <AutoFillButton categoryId={`relationships.${item.k}`} label={item.label} currentValue={(sheetData.relationships as any)[item.k]} onApply={(v: string) => updateField(`relationships.${item.k}`, v)} c={c} getContext={autofillContext} />
                   <textarea
                     value={(sheetData.relationships as any)[item.k]}
                     onChange={(e) => updateField(`relationships.${item.k}`, e.target.value)}
@@ -2771,6 +2890,7 @@ export default function App() {
               <div className="orb sheet-card border p-4 flex flex-col justify-between" style={{ backgroundColor: c.card, borderColor: c.border }}>
                 <div className="mono text-[10px] uppercase tracking-wider mb-1 flex items-center justify-between" style={{ color: c.muted }}>
                   <span>Initiative</span>
+                  <AutoFillButton categoryId="derivedStats.initiative" label="Initiative" currentValue={String((sheetData as any).derivedStats?.initiative ?? "")} onApply={(v: string) => updateField("derivedStats.initiative", v)} c={c} getContext={autofillContext} />
                   <Zap className="w-3.5 h-3.5 text-amber-400" />
                 </div>
                 <div className="display text-2xl font-bold my-1" style={{ color: c.text }}>
@@ -2783,6 +2903,7 @@ export default function App() {
               <div className="orb sheet-card border p-4 flex flex-col justify-between" style={{ backgroundColor: c.card, borderColor: c.border }}>
                 <div className="mono text-[10px] uppercase tracking-wider mb-1 flex items-center justify-between" style={{ color: c.muted }}>
                   <span>Movement Speed</span>
+                  <AutoFillButton categoryId="derivedStats.speed" label="Movement Speed" currentValue={String((sheetData as any).derivedStats?.speed ?? "")} onApply={(v: string) => updateField("derivedStats.speed", v)} c={c} getContext={autofillContext} />
                   <Compass className="w-3.5 h-3.5 text-emerald-400" />
                 </div>
                 <div className="display text-2xl font-bold my-1" style={{ color: c.text }}>
@@ -2795,6 +2916,7 @@ export default function App() {
               <div className="orb sheet-card border p-4 flex flex-col justify-between" style={{ backgroundColor: c.card, borderColor: c.border }}>
                 <div className="mono text-[10px] uppercase tracking-wider mb-1 flex items-center justify-between" style={{ color: c.muted }}>
                   <span className="truncate">{(sheetData as any).derivedStats?.resourceName ?? "Class Resource"}</span>
+                  <AutoFillButton categoryId="derivedStats.resourceName" label="Class Resource" currentValue={String((sheetData as any).derivedStats?.resourceName ?? "")} onApply={(v: string) => updateField("derivedStats.resourceName", v)} c={c} getContext={autofillContext} />
                   <Sparkles className="w-3.5 h-3.5" style={{ color: c.accent }} />
                 </div>
                 <div className="flex items-center justify-between gap-1 my-1">
@@ -2871,6 +2993,7 @@ export default function App() {
                     <span>Mod: {Math.floor((st.value - 10) / 2) >= 0 ? `+${Math.floor((st.value - 10) / 2)}` : Math.floor((st.value - 10) / 2)}</span>
                     <span>24</span>
                   </div>
+                  <AutoFillButton categoryId="stats.desc" label={`${st.label} Description`} currentValue={st.desc} onApply={(v: string) => { const stats=[...sheetData.stats]; stats[idx]={...stats[idx],desc:v}; updateField("stats",stats); }} c={c} getContext={autofillContext} />
                   <input
                     value={st.desc}
                     onChange={(e) => {
@@ -2886,16 +3009,15 @@ export default function App() {
             </div>
 
             {/* Passive Skills and Class Specialization */}
-            {((sheetData as any).derivedStats?.passives || []).length > 0 && (
+            {true && (
               <div className="sheet-card border p-5" style={{ backgroundColor: c.card, borderColor: c.border }}>
                 <div className="mono text-[10px] tracking-[0.14em] uppercase font-bold mb-3 flex items-center gap-2" style={{ color: c.accent }}>
                   <Award className="w-4 h-4" /> PASSIVE SKILLS & SPECIALIZATIONS
                 </div>
+                <AutoFillButton categoryId="derivedStats.passives" label="Passive Skills & Specializations" currentValue={((sheetData as any).derivedStats?.passives || []).join("\n")} onApply={(v: string) => updateField("derivedStats.passives", v.split(/\n+/).map((x) => x.trim()).filter(Boolean))} c={c} getContext={autofillContext} />
                 <div className="grid md:grid-cols-3 gap-3">
                   {((sheetData as any).derivedStats?.passives || []).map((p: string, i: number) => (
-                    <div key={i} className="rounded-xl border p-3 mono text-xs leading-relaxed" style={{ backgroundColor: c.bg2, borderColor: c.border, color: c.text }}>
-                      {p}
-                    </div>
+                    <textarea key={i} value={p} rows={3} onChange={(e) => { const passives=[...((sheetData as any).derivedStats?.passives || [])]; passives[i]=e.target.value; updateField("derivedStats.passives", passives); }} className="rounded-xl border p-3 mono text-xs leading-relaxed resize-none" style={{ backgroundColor: c.bg2, borderColor: c.border, color: c.text }} />
                   ))}
                 </div>
               </div>
@@ -2924,16 +3046,18 @@ export default function App() {
 
       {showImageEditor && (
         <ImageEditorModal
-          imageUrl={portraitSrc}
+          imageUrl={portraitSrc ?? ""}
           characterName={sheetData.name}
           sheetStyle={canonicalizeSheetStyle((sheetData as UiSheetData).sheet_style || sheetStyle)}
+          initialSection={imageEditorInitialSection}
           onClose={() => setShowImageEditor(false)}
-          onSave={(newUrl) => { setImageUrl(newUrl); recordPortraitVariant(newUrl, "studio"); }}
+          onSave={(newUrl) => { setPortraitAwaitingSummon(false); setImageUrl(newUrl); recordPortraitVariant(newUrl, "studio"); }}
           onGenerateSimilar={async (customPrompt, refImage) => {
             const style = canonicalizeSheetStyle((sheetData as UiSheetData).sheet_style || sheetStyle);
-            const promptText = customPrompt
-              ? `${compilePortraitPrompt(portraitPromptContext(sheetData as UiSheetData), style)} Additional direction: ${customPrompt}`
-              : compilePortraitPrompt(portraitPromptContext(sheetData as UiSheetData), style);
+            const promptText = compilePortraitPrompt(
+              portraitPromptContext(sheetData as UiSheetData), style,
+              { userInstruction: customPrompt || undefined },
+            );
             await generatePortraitImage(promptText, style, refImage || undefined, sheetData as UiSheetData);
           }}
         />
@@ -2944,7 +3068,7 @@ export default function App() {
           onClose={() => setShowChatModal(false)}
           characterContext={{
             ...sheetData,
-            imageUrl: portraitSrc,
+            imageUrl: portraitSrc ?? "",
             character_name: sheetData.name,
             character_class: sheetData.overview.classRole,
             character_lore: sheetData.lore.backstory,
@@ -3003,6 +3127,44 @@ export default function App() {
   );
 }
 
+
+function AutoFillButton({ categoryId, label, currentValue, onApply, c, getContext }: {
+  categoryId: string; label: string; currentValue?: string;
+  onApply: (value: string) => void; c: any; getContext: () => Record<string, unknown>;
+}) {
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const run = async () => {
+    setLoading(true); setError(null);
+    try {
+      const res = await fetch("/api/autofill-category", {
+        method: "POST",
+        headers: withWvsApiHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ categoryId, context: { ...getContext(), currentValue: currentValue || "" }, seed: Date.now() }),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !body || typeof body.value !== "string" || !body.value.trim()) {
+        throw new Error(body?.error || `Auto-fill failed (HTTP ${res.status})`);
+      }
+      onApply(body.value.trim());
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Auto-fill failed. Your text was left unchanged.");
+    } finally { setLoading(false); }
+  };
+  return (
+    <span className="no-print inline-flex flex-col items-start gap-1 mb-1.5">
+      <button type="button" onClick={run} disabled={loading}
+        aria-label={`Auto-fill ${label}`}
+        title={`Auto-fill only ${label}. Clicking replaces this category; every other field stays exactly as written.`}
+        className="mono text-[9px] px-2 py-0.5 rounded-full border font-bold transition hover:opacity-80 disabled:opacity-50"
+        style={{ borderColor: c.borderStrong, color: c.accent, backgroundColor: c.bg2 }}>
+        {loading ? "✦ Filling…" : "✦ Auto-fill"}
+      </button>
+      {error && <span role="alert" className="mono text-[9px] leading-snug" style={{ color: "#f87171" }}>{error} Your text was left unchanged.</span>}
+    </span>
+  );
+}
+
 function SectionHeader({ k, title, subtitle, c, currentTheme }: { k: string; title: string; subtitle: string; c: any; currentTheme: any }) {
   return (
     <div className="section-kicker">
@@ -3017,10 +3179,11 @@ function SectionHeader({ k, title, subtitle, c, currentTheme }: { k: string; tit
   );
 }
 
-function FieldBox({ label, value, onChange, c }: { label: string; value: string; onChange: any; c: any }) {
+function FieldBox({ label, value, onChange, c, categoryId, getContext }: { label: string; value: string; onChange: any; c: any; categoryId?: string; getContext?: () => Record<string, unknown> }) {
   return (
     <div className="rounded-[12px] border p-3" style={{ backgroundColor: c.bg2, borderColor: c.border }}>
       <div className="mono text-[9px] uppercase tracking-wide mb-1" style={{ color: c.muted2 }}>{label}</div>
+      {categoryId && getContext && <AutoFillButton categoryId={categoryId} label={label} currentValue={value} onApply={onChange} c={c} getContext={getContext} />}
       <input
         value={value}
         onChange={(e) => onChange(e.target.value)}
@@ -3031,10 +3194,11 @@ function FieldBox({ label, value, onChange, c }: { label: string; value: string;
   );
 }
 
-function TextAreaField({ label, value, onChange, rows, c }: { label: string; value: string; onChange: any; rows: number; c: any }) {
+function TextAreaField({ label, value, onChange, rows, c, categoryId, getContext }: { label: string; value: string; onChange: any; rows: number; c: any; categoryId?: string; getContext?: () => Record<string, unknown> }) {
   return (
     <div>
       <div className="mono text-[10px] tracking-[0.14em] uppercase opacity-60 mb-2" style={{ color: c.muted }}>{label}</div>
+      {categoryId && getContext && <AutoFillButton categoryId={categoryId} label={label} currentValue={value} onApply={onChange} c={c} getContext={getContext} />}
       <textarea
         value={value}
         onChange={(e) => onChange(e.target.value)}

@@ -3,6 +3,7 @@ import path from "path";
 import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import dotenv from "dotenv";
 import { compilePortraitPrompt } from "./src/lib/prompts/generators";
+import { backgroundDirectiveForInstruction } from "./src/lib/themeBackgrounds";
 import { canonicalizeSheetStyle } from "./src/lib/themeMap";
 import { buildProceduralPortrait } from "./src/lib/portraitFallback";
 import { buildCTracesGoalPrompt } from "./src/lib/prompts/cTracesGoal";
@@ -13,6 +14,7 @@ import { coachModeById } from "./src/lib/suggestions";
 import { requireGeminiBudget } from "./src/lib/apiRateLimit";
 import { publicProviderError } from "./src/lib/publicError";
 import { writeCodexSnapshot } from "./src/lib/codexSnapshotStore";
+import { autofillCategoryById, buildCategoryAutofillPrompt, generateCategoryFallback, type AutofillContext } from "./src/lib/categoryAutofill";
 import {
   attachProductionFrontend,
   registerGracefulShutdown,
@@ -187,6 +189,48 @@ function generateFallbackSheet(params: {
   };
 }
 
+
+// Per-category auto-fill for manual creation. Explicit click only; the
+// client applies the returned value to exactly one field.
+app.post("/api/autofill-category", ...geminiProxyGate, async (req, res) => {
+  const category = autofillCategoryById(req.body?.categoryId);
+  if (!category) {
+    return res.status(400).json({ error: "Unknown autofill category" });
+  }
+  const rawContext = (req.body?.context && typeof req.body.context === "object")
+    ? req.body.context as Record<string, unknown> : {};
+  const text = (v: unknown) => typeof v === "string" ? v.slice(0, 4000) : undefined;
+  const context: AutofillContext = {
+    name: text(rawContext.name),
+    characterClass: text(rawContext.characterClass),
+    sheetStyle: text(rawContext.sheetStyle),
+    lore: text(rawContext.lore),
+    origin: text(rawContext.origin),
+    faction: text(rawContext.faction),
+    race: text(rawContext.race),
+    level: text(rawContext.level),
+    currentValue: text(rawContext.currentValue),
+    sheet: rawContext.sheet,
+  };
+  const seed = Number.isFinite(req.body?.seed) ? Number(req.body.seed) : Date.now();
+  const fallback = () => generateCategoryFallback(category.id, context, seed);
+  const ai = getAiClient();
+  if (!ai) return res.json({ category: category.id, value: fallback(), source: "procedural" });
+  try {
+    const response = await ai.models.generateContent({
+      model: "models/gemini-3.5-flash",
+      contents: buildCategoryAutofillPrompt(category, context),
+      config: { temperature: 0.9, systemInstruction: archChronologerSheetSystemInstruction(context.sheetStyle || "Gothic Dark Fantasy") },
+    });
+    const value = (response.text || "").trim().replace(/^```[a-z]*\n?|```$/gi, "").trim();
+    if (!value) throw new Error("Empty autofill response");
+    return res.json({ category: category.id, value, source: "gemini" });
+  } catch (error) {
+    console.error("Category autofill error:", publicProviderError(error));
+    return res.json({ category: category.id, value: fallback(), source: "procedural-fallback" });
+  }
+});
+
 // API endpoint to generate character sheet
 app.post("/api/generate-sheet", ...geminiProxyGate, async (req, res) => {
   try {
@@ -219,6 +263,7 @@ Identity and inventory fidelity rules:
 ${suppliedInventory
   ? "- Inventory was supplied: character_data.inventory_items MUST echo exactly the supplied items, with the same count, order, and spelling. Do not add, remove, rename, split, or pad items."
   : "- Inventory was not supplied: infer 8-12 genre-appropriate items."}
+- visual_prompts.step_2_hero_portrait MUST place the character in a detailed background matching the Sheet Style theme (environment, props, lighting, and any background figures native to that world; vary the specific scene), never a plain studio backdrop, unless supplied lore explicitly instructs a different background, in which case follow the lore.
 
 You MUST output ONLY valid JSON matching this exact structure with no extra markdown blocks or conversational text:
 {
@@ -397,6 +442,7 @@ const handleImageGeneration = async (req: express.Request, res: express.Response
 
   const qualityDirective = [
     "Generate exactly one finished character portrait image.",
+    backgroundDirectiveForInstruction(ctx.style, `${ctx.name}|${ctx.charClass}|${ctx.lore}`, incomingPrompt),
     "Do not return UI mockups, stat panels, watermarks, captions, or split-screen collages.",
     `Use a vertical ${aspectRatio} composition at ${imageSize} fidelity.`,
     "Keep the full figure in frame, anatomically correct hands and feet, sharp costume detail.",

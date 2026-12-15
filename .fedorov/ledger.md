@@ -436,3 +436,58 @@
 - Risk: Low — presentational component only; removes motion (also removes reduced-motion branch need).
 - Recurrence Count: 1
 - Status: Active
+
+## [2026-12-15] Visible Portrait Style entry, Noir, and Liacorian Bibori — World Master
+- Category: brand-ui / portrait-studio / chat
+- Persona: frontend
+- File(s): src/App.tsx, src/components/ImageEditorModal.tsx, src/components/GeminiChatModal.tsx, src/lib/portraitPresets.ts, public/brand/liacorian-bibori-world-master.svg, src/__tests__/portraitPresets.test.ts, src/__tests__/portraitStyleEntry.test.ts
+- Root Cause: The 16 named portrait styles were only reachable through Physical → Hero Portrait → Edit → scroll, so Jonathan could not find the picker from the summoner sheet; Noir was missing. The chat entry still carried the old Ask Federov AI name and no Liacorian artwork.
+- Patch: Add a full-width Portrait Style entry directly under the summoner controls, deriving its count from STYLE_PRESETS (17 named styles); it opens the existing Portrait Studio with initialSection="style" and scrolls the STYLE row into view, while the hero Edit button opens the studio exactly as before. Add Noir (high-contrast monochrome, hard shadows, venetian-blind light, identity wording). Rename the chat entry/panel to Liacorian Bibori — World Master and layer Jonathan's supplied library artwork behind a dark readability gradient; the 15 personas, Idea Coach, suggestion cards, and Apply Blueprint flow are unchanged. Artwork is a quality-82 WebP embedded in an SVG text asset because the GitHub connector snapshot path is UTF-8-only.
+- Red Test: Updated portraitPresets suite failed 2/10 before the preset existed (missing noir id and prompt).
+- Green Test: Targeted portrait suites pass; full test/lint/build evidence is recorded in the PR.
+- Regression Guard: portraitPresets.test.ts pins all 17 named style ids and Noir prompt composition; portraitStyleEntry.test.ts pins the visible entry, style-section handoff, unchanged Edit open, rename, background asset/overlay, persona rendering, and Apply Blueprint label.
+- Residual Risk: Modal scroll position and background crop/readability need deployed visual verification on desktop and mobile; live Noir generation is not exercised by unit tests.
+- Risk: Low — additive entry point and preset plus presentational chat rename/background; no API, data, auth, or generation-contract change.
+- Recurrence Count: 1
+- Status: Active
+
+## [2026-12-15] Instant detailed categories + per-category manual auto-fill
+- Category: summon / manual-creation / autofill
+- Persona: frontend + API
+- File(s): src/App.tsx, server.ts, src/lib/categoryAutofill.ts, src/lib/fedorovInstantGenerator.ts, src/__tests__/categoryAutofill.test.ts
+- Root Cause: Instant Summon filled every field but many narrative categories were one thin line; manual creation had no selective way to randomize one category (e.g. Secrets or Motivations) without regenerating the whole character.
+- Patch: Instant enrichment expands lore, motivations, secrets, world, weaknesses, magic, abilities, stats, passives, signature, personality, relationships, equipment, and physical detail contextually. Shared category registry covers summon inputs plus every dossier text category; each field gets an explicit Auto-fill button calling gated POST /api/autofill-category (allowlisted category, Gemini detailed generation, procedural detailed fallback). Click replaces only that category; loading and error states leave user text unchanged on failure.
+- Red Test: categoryAutofill.test.ts failed on missing module, then on missing UI wiring and short equipment fields.
+- Green Test: 136/136 tests, lint, and build pass (recorded in PR).
+- Regression Guard: categoryAutofill.test.ts pins registry coverage, detailed contextual fallback, Instant completeness/detail thresholds, button wiring, and endpoint allowlist.
+- Residual Risk: Live Gemini per-category quality and deployed button layout density need visual verification; procedural fallback is template-based.
+- Risk: Medium-low — new gated AI endpoint reuses existing budget/auth gate; no merge/deploy in this change.
+- Recurrence Count: 1
+- Status: Active
+
+## [2026-12-15] Theme Engine final-image backgrounds
+- Category: portrait / theme-engine
+- Persona: frontend + API
+- File(s): src/lib/themeBackgrounds.ts, src/lib/prompts/generators.ts, src/lib/portraitPresets.ts, src/App.tsx, server.ts, src/__tests__/themeBackground.test.ts
+- Root Cause: Portrait prompts carried palette/lighting but no explicit scene background, so final images could land on plain or genre-mismatched backdrops.
+- Patch: Varied scene library for all 13 Theme Engine styles (Samurai: battlefield/village/bamboo/castle/camp/rice terraces with ashigaru, villagers, patrols; 8-Bit: tile-based pixel village/dungeon/overworld/battle with NPC/monster sprites), deterministic by character seed. compilePortraitPrompt, Portrait Studio compose, server image quality directive, and generate-sheet visual prompt all require theme-matched background. Explicit user background instruction overrides theme default; turnaround reference sheet stays plain by design.
+- Red Test: themeBackground.test.ts failed on missing module before implementation.
+- Green Test: 140/140 tests, lint, build pass (recorded in PR).
+- Regression Guard: themeBackground.test.ts pins Samurai variety, 8-Bit pixel background/figures, explicit override in compiler and Studio compose.
+- Residual Risk: Live image-model adherence to background directive unverified until deployed generation; explicit-instruction detection is keyword-based.
+- Risk: Low — prompt composition only.
+- Recurrence Count: 1
+- Status: Active
+
+## [2026-12-15] Quick preset full populate + blank portrait + Liacorian brighten
+- Category: preset-library / portrait / chat-background
+- File(s): src/lib/quickPreset.ts, src/App.tsx, src/components/GeminiChatModal.tsx, src/components/ImageEditorModal.tsx, src/__tests__/quickPreset.test.ts
+- Root Cause: Quick-preset selection filled only summoner inputs, leaving the previous character's sheet sections and generated portrait on screen; Liacorian chat background as coded (35% opacity, 88/82/94 gradient) was nearly invisible.
+- Patch: buildQuickPresetSheet deterministically expands the preset into every section/category anchored to its name/class/lore/items/style; applyPreset replaces the whole sheet, clears imageUrl/variants/identity-lock/codex, and sets portraitAwaitingSummon so hero + cameo stay blank (no procedural fallback, token/download disabled) until Summon/Generate. Liacorian background brightened to 75% opacity, 55/45/72 gradient per Jonathan's ruling.
+- Red Test: quickPreset.test.ts failed on missing module, then on missing applyPreset wiring.
+- Green Test: 143/143 tests, lint, build pass.
+- Regression Guard: quickPreset.test.ts pins no-blank-category expansion, preset anchoring, determinism, and blank-portrait wiring; portraitStyleEntry.test.ts pins brightened values.
+- Residual Risk: Deployed visual check of blank portrait, background crop/readability, and live generation still required after deploy.
+- Risk: Low-medium — preset selection now intentionally overwrites all sections per Jonathan's explicit request.
+- Recurrence Count: 1
+- Status: Active
