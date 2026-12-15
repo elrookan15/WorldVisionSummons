@@ -425,6 +425,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
                     </button>
                   ))}
                   <button
+                    disabled={!(synthesizedImage || imageUrl)}
                     onClick={async () => {
                       setTokenError("");
                       try {

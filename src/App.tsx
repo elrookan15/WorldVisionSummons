@@ -23,6 +23,7 @@ import { exportCharacterToGoogleSheet, importCharacterFromGoogleSheet } from "./
 import { compilePortraitPrompt } from "./lib/prompts/generators";
 import { withWvsApiHeaders } from "./lib/apiClientHeaders";
 import { generateFedorovInstantCharacter } from "./lib/fedorovInstantGenerator";
+import { buildQuickPresetSheet } from "./lib/quickPreset";
 import {
   createBlankSheetData,
   loadSavedDraft,
@@ -713,6 +714,9 @@ export default function App() {
     typeof initialDraft?.imageUrl === "string" ? initialDraft.imageUrl : null
   );
   const [imageEngine, setImageEngine] = useState<string | null>(null);
+  // Quick-preset selection blanks the portrait (no procedural fallback,
+  // no stale variants/keeper) until Summon / Generate Sheet is chosen.
+  const [portraitAwaitingSummon, setPortraitAwaitingSummon] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
   const [generatingImage, setGeneratingImage] = useState(false);
   const [showImageEditor, setShowImageEditor] = useState(false);
@@ -825,6 +829,7 @@ export default function App() {
   const loadFromCodex = (entry: CodexEntry) => {
     setSheetData(entry.sheetData);
     setActiveCodexId(entry.id);
+    setPortraitAwaitingSummon(false);
     setImageUrl(entry.portraitUrl);
     const resolvedTheme = THEMES.some((t) => t.id === entry.themeId)
       ? entry.themeId
@@ -857,6 +862,11 @@ export default function App() {
   lockRef.current = { identityLock, lockStrength };
 
   useEffect(() => {
+    if (portraitAwaitingSummon) {
+      setPortraitVariants([]);
+      setHistoryLoading(false);
+      return;
+    }
     let cancelled = false;
     setHistoryLoading(true);
     loadVariants(portraitCharacterKey)
@@ -872,7 +882,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [portraitCharacterKey]);
+  }, [portraitCharacterKey, portraitAwaitingSummon]);
 
   const recordPortraitVariant = (url: string, source: PortraitVariant["source"]) => {
     void recordVariant({
@@ -1091,13 +1101,32 @@ export default function App() {
 
   const applyPreset = (preset: SheetPreset) => {
     const style = canonicalizeSheetStyle(preset.style);
+    const sheet = buildQuickPresetSheet(preset);
     setActivePresetName(preset.name);
     setCharacterName(preset.charName);
     setCharacterClass(preset.charClass);
+    setCharacterLevel(String(sheet.derivedStats.level));
     setCharacterLore(preset.lore);
     setInventoryItems(preset.items);
     setSheetStyle(style);
     setThemeId(themeIdForStyle(style));
+    // ALL sections change to the preset character; nothing of the
+    // previous character survives in any category.
+    setSheetData(sheet);
+    // Previous generated image cleared; portrait stays blank (variants,
+    // keeper, and identity lock included) until Summon / Generate Sheet.
+    setImageUrl(null);
+    setImageEngine(null);
+    setImageError(null);
+    setPortraitVariants([]);
+    setIdentityLock(false);
+    setActiveCodexId(null);
+    setPortraitAwaitingSummon(true);
+    setRunState("draft");
+    setCurrentStep(0);
+    setLoading(false);
+    setGeneratingImage(false);
+    setShowImageEditor(false);
   };
 
   const handleApplyProposal = (proposal: {
@@ -1189,6 +1218,7 @@ export default function App() {
     setCurrentStep(9);
     setLoading(false);
     setImageError(null);
+    setPortraitAwaitingSummon(false);
     setImageUrl(buildProceduralPortrait({
       name: generated.characterName,
       charClass: generated.characterClass,
@@ -1211,6 +1241,7 @@ export default function App() {
 
   // Summon / Generate via Gemini API backend
   const handleSummon = async () => {
+    setPortraitAwaitingSummon(false);
     setLoading(true);
     setRunState("validating");
     setCurrentStep(1);
@@ -1297,6 +1328,7 @@ export default function App() {
     referenceImage?: string,
     contextOverride?: UiSheetData
   ) => {
+    setPortraitAwaitingSummon(false);
     setGeneratingImage(true);
     setImageError(null);
     const startedAt = Date.now();
@@ -1395,7 +1427,7 @@ export default function App() {
     }
   };
 
-  const portraitSrc = imageUrl || buildProceduralPortrait({
+  const portraitSrc = portraitAwaitingSummon && !imageUrl ? null : imageUrl || buildProceduralPortrait({
     name: sheetData.name,
     charClass: sheetData.overview.classRole,
     style: (sheetData as UiSheetData).sheet_style || sheetStyle,
@@ -2148,7 +2180,13 @@ export default function App() {
         <div className="flex flex-col lg:flex-row gap-6 lg:gap-10 items-end border-b pb-10" style={{ borderColor: c.border }}>
           <div className="hero-cameo no-print">
             <div className="portrait-frame">
-              <img src={portraitSrc} alt={`${sheetData.name} cameo`} />
+              {portraitSrc ? (
+                <img src={portraitSrc} alt={`${sheetData.name} cameo`} />
+              ) : (
+                <div className="flex h-full min-h-[160px] w-full items-center justify-center px-4 text-center" aria-label="No portrait yet">
+                  <span className="mono text-[9px] tracking-[0.2em] uppercase" style={{ color: c.muted }}>No portrait yet</span>
+                </div>
+              )}
             </div>
           </div>
           <div className="flex-1 min-w-0">
@@ -2341,7 +2379,9 @@ export default function App() {
                       Edit
                     </button>
                     <button
+                      disabled={!portraitSrc}
                       onClick={() => {
+                        if (!portraitSrc) return;
                         void downloadPortrait(portraitSrc, sheetData.name).catch((error: unknown) => {
                           setImageError(error instanceof Error ? error.message : "Portrait download failed.");
                         });
@@ -2356,7 +2396,16 @@ export default function App() {
                   </div>
                 </div>
                 <div className="portrait-frame relative bg-black">
-                  <img src={portraitSrc} alt="Hero Portrait" />
+                  {portraitSrc ? (
+                    <img src={portraitSrc} alt="Hero Portrait" />
+                  ) : (
+                    <div className="flex h-full min-h-[320px] w-full flex-col items-center justify-center gap-2 px-6 text-center" aria-label="No portrait yet">
+                      <span className="mono text-[10px] tracking-[0.2em] uppercase" style={{ color: c.muted }}>No portrait yet</span>
+                      <span className="mono text-[10px] leading-relaxed" style={{ color: c.muted }}>
+                        Preset loaded into every section. Select Summon / Generate Sheet to create the image.
+                      </span>
+                    </div>
+                  )}
                   {generatingImage && (
                     <div className="absolute inset-0 bg-black/70 backdrop-blur-sm flex flex-col items-center justify-center gap-2">
                       <RefreshCw className="w-6 h-6 animate-spin text-amber-400" />
@@ -2411,7 +2460,7 @@ export default function App() {
                         return (
                           <div key={variant.id} className="relative shrink-0">
                             <button
-                              onClick={() => setImageUrl(variant.imageUrl)}
+                              onClick={() => { setPortraitAwaitingSummon(false); setImageUrl(variant.imageUrl); }}
                               title={isCurrent ? "Current portrait" : "Restore this variant"}
                               className="block rounded overflow-hidden border"
                               style={{ borderColor: isCurrent ? c.accent : c.borderStrong, borderWidth: isCurrent ? 2 : 1 }}
@@ -2997,12 +3046,12 @@ export default function App() {
 
       {showImageEditor && (
         <ImageEditorModal
-          imageUrl={portraitSrc}
+          imageUrl={portraitSrc ?? ""}
           characterName={sheetData.name}
           sheetStyle={canonicalizeSheetStyle((sheetData as UiSheetData).sheet_style || sheetStyle)}
           initialSection={imageEditorInitialSection}
           onClose={() => setShowImageEditor(false)}
-          onSave={(newUrl) => { setImageUrl(newUrl); recordPortraitVariant(newUrl, "studio"); }}
+          onSave={(newUrl) => { setPortraitAwaitingSummon(false); setImageUrl(newUrl); recordPortraitVariant(newUrl, "studio"); }}
           onGenerateSimilar={async (customPrompt, refImage) => {
             const style = canonicalizeSheetStyle((sheetData as UiSheetData).sheet_style || sheetStyle);
             const promptText = compilePortraitPrompt(
@@ -3019,7 +3068,7 @@ export default function App() {
           onClose={() => setShowChatModal(false)}
           characterContext={{
             ...sheetData,
-            imageUrl: portraitSrc,
+            imageUrl: portraitSrc ?? "",
             character_name: sheetData.name,
             character_class: sheetData.overview.classRole,
             character_lore: sheetData.lore.backstory,

@@ -33,7 +33,8 @@ describe("portrait style entry and Liacorian World Master", () => {
     expect(app).not.toContain("Ask Federov AI");
     expect(chat).toContain("Liacorian Bibori — World Master");
     expect(chat).toContain("/brand/liacorian-bibori-world-master.svg");
-    expect(chat).toContain("from-stone-950/88");
+    expect(chat).toContain("opacity-75");
+    expect(chat).toContain("from-stone-950/55 via-stone-950/45 to-stone-950/72");
     expect(chat).toContain("FEDEROV_PERSONAS.map");
     expect(chat).toContain("Apply Blueprint to Worldvision Generator");
     expect(asset.size).toBeGreaterThan(100_000);

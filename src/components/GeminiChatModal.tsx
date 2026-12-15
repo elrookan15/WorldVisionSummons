@@ -294,10 +294,10 @@ export default function GeminiChatModal({ onClose, characterContext, onApplyChar
           <img
             src="/brand/liacorian-bibori-world-master.svg"
             alt=""
-            className="h-full w-full object-cover object-center opacity-35"
+            className="h-full w-full object-cover object-center opacity-75"
             decoding="async"
           />
-          <div className="absolute inset-0 bg-gradient-to-b from-stone-950/88 via-stone-950/82 to-stone-950/94" />
+          <div className="absolute inset-0 bg-gradient-to-b from-stone-950/55 via-stone-950/45 to-stone-950/72" />
         </div>
         <div className="relative z-10 flex min-h-0 flex-1 flex-col">
         {appliedNotice && (

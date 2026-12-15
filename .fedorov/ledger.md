@@ -478,3 +478,16 @@
 - Risk: Low — prompt composition only.
 - Recurrence Count: 1
 - Status: Active
+
+## [2026-12-15] Quick preset full populate + blank portrait + Liacorian brighten
+- Category: preset-library / portrait / chat-background
+- File(s): src/lib/quickPreset.ts, src/App.tsx, src/components/GeminiChatModal.tsx, src/components/ImageEditorModal.tsx, src/__tests__/quickPreset.test.ts
+- Root Cause: Quick-preset selection filled only summoner inputs, leaving the previous character's sheet sections and generated portrait on screen; Liacorian chat background as coded (35% opacity, 88/82/94 gradient) was nearly invisible.
+- Patch: buildQuickPresetSheet deterministically expands the preset into every section/category anchored to its name/class/lore/items/style; applyPreset replaces the whole sheet, clears imageUrl/variants/identity-lock/codex, and sets portraitAwaitingSummon so hero + cameo stay blank (no procedural fallback, token/download disabled) until Summon/Generate. Liacorian background brightened to 75% opacity, 55/45/72 gradient per Jonathan's ruling.
+- Red Test: quickPreset.test.ts failed on missing module, then on missing applyPreset wiring.
+- Green Test: 143/143 tests, lint, build pass.
+- Regression Guard: quickPreset.test.ts pins no-blank-category expansion, preset anchoring, determinism, and blank-portrait wiring; portraitStyleEntry.test.ts pins brightened values.
+- Residual Risk: Deployed visual check of blank portrait, background crop/readability, and live generation still required after deploy.
+- Risk: Low-medium — preset selection now intentionally overwrites all sections per Jonathan's explicit request.
+- Recurrence Count: 1
+- Status: Active
