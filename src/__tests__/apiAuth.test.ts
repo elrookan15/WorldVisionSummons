@@ -87,3 +87,19 @@ describe("evaluateApiAuth (WVS Gemini proxy gate)", () => {
     expect(denied.status).toBe(401);
   });
 });
+
+import { issueWvsSessionCookie, WVS_SESSION_COOKIE } from "../lib/apiAuth";
+describe("server-issued session cookie (secret never in browser)", () => {
+  it("accepts a valid signed session cookie without the secret", () => {
+    const cookie = issueWvsSessionCookie("test-secret", Date.now());
+    expect(cookie).not.toContain("test-secret");
+    const result = evaluateApiAuth(headers({ Cookie: `${WVS_SESSION_COOKIE}=${cookie}` }), { secret: "test-secret", nodeEnv: "production" });
+    expect(result).toEqual({ ok: true });
+  });
+  it("rejects tampered and expired cookies", () => {
+    const cookie = issueWvsSessionCookie("test-secret", Date.now());
+    expect(evaluateApiAuth(headers({ Cookie: `${WVS_SESSION_COOKIE}=${cookie}x` }), { secret: "test-secret", nodeEnv: "production" }).ok).toBe(false);
+    const old = issueWvsSessionCookie("test-secret", Date.now() - 1000 * 60 * 60 * 24 * 30);
+    expect(evaluateApiAuth(headers({ Cookie: `${WVS_SESSION_COOKIE}=${old}` }), { secret: "test-secret", nodeEnv: "production" }).ok).toBe(false);
+  });
+});

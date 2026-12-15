@@ -1,6 +1,6 @@
 # WorldVision Summons — Cloud Run image.
 # Secrets (GEMINI_API_KEY, WVS_API_SECRET) are runtime env vars, never copied in.
-# VITE_WVS_API_SECRET is baked into the browser bundle at build time (deploy gate only).
+# No secret is baked into the browser bundle; the server issues a session cookie.
 
 FROM node:22-bookworm-slim AS build
 WORKDIR /app
@@ -9,9 +9,6 @@ COPY package.json package-lock.json ./
 RUN npm ci
 
 COPY . .
-
-ARG VITE_WVS_API_SECRET=
-ENV VITE_WVS_API_SECRET=$VITE_WVS_API_SECRET
 
 RUN npm run build
 

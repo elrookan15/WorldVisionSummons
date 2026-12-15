@@ -56,7 +56,7 @@ Routes `/api/generate-sheet`, `/api/generate-image`, `/api/summons/image`, `/api
 | unset | `production` | **403** fail-closed |
 | set | any | Require `X-WVS-API-Key: <secret>` or `Authorization: Bearer <secret>` |
 
-Mirror the same value as `VITE_WVS_API_SECRET` so the Vite client attaches the header. See `.env.example`. `/api/health` reports `apiAuth.gateMode` without exposing the secret.
+The browser never sees the secret: the server issues an HttpOnly, SameSite=Strict session cookie HMAC-signed with `WVS_API_SECRET` (12h), and gated routes accept that cookie or the header (non-browser callers). Cross-origin cookie calls are rejected. `/api/health` reports `apiAuth.gateMode` without exposing the secret.
 
 Those same routes, plus `/api/codex/snapshots`, are limited to 60 requests per minute per client IP (`429` + `Retry-After`). The process trusts one proxy hop so Cloud Run's `X-Forwarded-For` is the client address.
 
@@ -76,11 +76,10 @@ printf '%s' "$GEMINI_API_KEY" | gcloud secrets versions add GEMINI_API_KEY --dat
 printf '%s' "$WVS_API_SECRET" | gcloud secrets versions add WVS_API_SECRET --data-file=-
 
 # Grant the Cloud Run runtime service account secretAccessor on both secrets, then:
-gcloud builds submit --config=cloudbuild.yaml \
-  --substitutions=_VITE_WVS_API_SECRET="$WVS_API_SECRET",_REGION=us-central1
+gcloud builds submit --config=cloudbuild.yaml --region=us-central1
 ```
 
-`VITE_WVS_API_SECRET` must equal `WVS_API_SECRET`. It is compiled into the browser bundle as a shared gate, not a user login. If it is omitted, production API routes fail closed (403 when the server secret is also unset, 401 when the server secret is set and the header is missing).
+Secrets are injected at runtime only (`--set-secrets` in `cloudbuild.yaml`); no secret is a build arg/substitution or in the browser bundle. Rotating `WVS_API_SECRET` in Secret Manager + redeploy invalidates all session cookies. Production fails closed (403) when the server secret is unset.
 
 Rollback (previous revision keeps its image):
 

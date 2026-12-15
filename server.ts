@@ -8,7 +8,7 @@ import { canonicalizeSheetStyle } from "./src/lib/themeMap";
 import { buildProceduralPortrait } from "./src/lib/portraitFallback";
 import { buildCTracesGoalPrompt } from "./src/lib/prompts/cTracesGoal";
 import { archChronologerSheetSystemInstruction } from "./src/lib/prompts/archChronologer";
-import { requireWvsApiAuth } from "./src/lib/apiAuth";
+import { issueWvsSession, requireWvsApiAuth } from "./src/lib/apiAuth";
 import { findPersonaById, buildPersonaChatInstruction } from "./src/lib/federovPersonas";
 import { coachModeById } from "./src/lib/suggestions";
 import { requireGeminiBudget } from "./src/lib/apiRateLimit";
@@ -36,7 +36,18 @@ const app = express();
 // Cloud Run / reverse proxies set X-Forwarded-For. One hop so req.ip is the client.
 app.set("trust proxy", 1);
 
+app.disable("x-powered-by");
+// OWASP A02 misconfiguration hardening: baseline security headers.
+app.use((_req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  res.setHeader("X-Frame-Options", "SAMEORIGIN");
+  next();
+});
 app.use(express.json({ limit: "16mb" }));
+// Browser session cookie (secret stays server-side); see src/lib/apiAuth.ts.
+app.use(issueWvsSession);
 
 /** Budget then shared-secret gate. See src/lib/apiAuth.ts and src/lib/apiRateLimit.ts. */
 const geminiProxyGate = [requireGeminiBudget, requireWvsApiAuth];

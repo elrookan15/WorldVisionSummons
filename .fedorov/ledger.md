@@ -491,3 +491,12 @@
 - Risk: Low-medium — preset selection now intentionally overwrites all sections per Jonathan's explicit request.
 - Recurrence Count: 1
 - Status: Active
+
+## [2026-12-15] Layer 3 security gate + secret out of browser bundle
+- Category: security / deploy-pipeline
+- Root Cause: WVS_API_SECRET was mirrored as VITE_WVS_API_SECRET build arg/substitution, visible in Cloud Build config and the browser bundle; no SAST/secret/dependency scanning in CI.
+- Patch: Server issues HttpOnly SameSite=Strict session cookie HMAC-signed with runtime WVS_API_SECRET (12h); gated routes accept cookie or header secret; cross-origin cookie calls rejected; security headers + x-powered-by off; VITE secret + VITE_NANO_BANANA_API_KEY removed; cloudbuild runtime-only --set-secrets; .github/workflows/security.yml Semgrep/Gitleaks/OSV fail-on-findings.
+- Red Test: apiAuth session-cookie tests failed (missing exports) before implementation.
+- Green Test: 146/146 tests, lint, build pass; bundle grep clean.
+- Residual Risk: Session cookie is a casual-abuse gate, not user auth (any visitor gets one; rate limit 60/min/IP per instance is the cost control). Backlog: CSP, distributed rate limiting, 16mb JSON body, Firebase/Prisma transitive advisories, actual secret rotation at deploy.
+- Status: Active
