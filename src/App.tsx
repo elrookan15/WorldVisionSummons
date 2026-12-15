@@ -13,6 +13,15 @@ import CharacterCodex from "./components/CharacterCodex";
 import CodexFinalizer from "./components/CodexFinalizer";
 import { codexReady } from "./lib/codexSnapshot";
 import DiceTray from "./components/DiceTray";
+import LiacorianEntrance from "./components/LiacorianEntrance";
+import ArchivistNotesPanel from "./components/ArchivistNotesPanel";
+import {
+  LIACORIAN_ERROR_LINE,
+  parseArchivistNotes,
+  sheetForExport,
+  withArchivistNotes,
+  type LiacorianPathway,
+} from "./lib/liacorian";
 import { StatBaseline } from "./lib/statBaselines";
 import ImageEditorModal from "./components/ImageEditorModal";
 import GeminiChatModal from "./components/GeminiChatModal";
@@ -717,6 +726,12 @@ export default function App() {
   const [generatingImage, setGeneratingImage] = useState(false);
   const [showImageEditor, setShowImageEditor] = useState(false);
   const [showChatModal, setShowChatModal] = useState(false);
+  // Liacorian Bibori — Archivist layer (annotation only, never sheet data)
+  const [selectedPathwayId, setSelectedPathwayId] = useState<string | null>(null);
+  const [notesVisible, setNotesVisible] = useState(true);
+  const [notesLoading, setNotesLoading] = useState(false);
+  const [notesError, setNotesError] = useState<string | null>(null);
+  const [includeNotesInExport, setIncludeNotesInExport] = useState(false);
   const [activePresetName, setActivePresetName] = useState<string>(initialDraft?.activePresetName ?? "");
   const [draftSaveStatus, setDraftSaveStatus] = useState<"saved" | "saving" | "cleared" | "idle">(
     initialDraft ? "saved" : "idle"
@@ -770,7 +785,7 @@ export default function App() {
   const handleExportSheets = async () => {
     setSheetsStatusMsg("Exporting character record to Google Sheets...");
     try {
-      const { spreadsheetId, spreadsheetUrl } = await exportCharacterToGoogleSheet(sheetData);
+      const { spreadsheetId, spreadsheetUrl } = await exportCharacterToGoogleSheet(sheetForExport(sheetData, includeNotesInExport));
       setSheetsStatusMsg(`Export successful! ID: ${spreadsheetId}`);
       window.open(spreadsheetUrl, "_blank");
     } catch (err: any) {
@@ -1193,6 +1208,55 @@ export default function App() {
   };
 
   // Summon / Generate via Gemini API backend
+  // A pathway seeds creation intent into the existing summon flow.
+  // It only fills empty fields — user-typed parameters always win.
+  const handlePathway = (pathway: LiacorianPathway) => {
+    setSelectedPathwayId(pathway.id);
+    if (!characterLore.trim() && pathway.seedLore) {
+      setCharacterLore(pathway.seedLore);
+    }
+    if (!characterClass.trim() && pathway.seedClass) {
+      setCharacterClass(pathway.seedClass);
+    }
+    setSheetsStatusMsg(
+      `Liacorian bows so low his hat covers one eye: "${pathway.modeLabel}" — parameters seeded below, sire. Adjust anything, then summon!`
+    );
+  };
+
+  // Second call, after the structured sheet exists. The sheet is sent
+  // read-only; returned notes attach as an annotation layer only.
+  const generateArchivistNotes = async (sheet: UiSheetData) => {
+    setNotesLoading(true);
+    setNotesError(null);
+    try {
+      const res = await fetch("/api/archivist-notes", {
+        method: "POST",
+        headers: withWvsApiHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ sheet: sheetForExport(sheet, false) }),
+      });
+      if (!res.ok) throw new Error(`Archivist returned HTTP ${res.status}`);
+      const body = await res.json();
+      const notes = parseArchivistNotes(
+        body?.archivistNotes,
+        body?.archivistNotes?.engine === "procedural" ? "procedural" : "gemini",
+      );
+      if (!notes) throw new Error("Archivist notes were malformed.");
+      setSheetData((prev) =>
+        prev.name === sheet.name ? withArchivistNotes(prev, notes) : prev,
+      );
+      if (typeof body?._warning === "string" && body._warning) {
+        setNotesError(`${LIACORIAN_ERROR_LINE} ${body._warning}`);
+      }
+    } catch (e) {
+      console.error("Archivist notes error:", e);
+      setNotesError(
+        `${LIACORIAN_ERROR_LINE} Margin notes could not be written — your sheet itself is unharmed. Try Annotate again.`
+      );
+    } finally {
+      setNotesLoading(false);
+    }
+  };
+
   const handleSummon = async () => {
     setLoading(true);
     setRunState("validating");
@@ -1251,6 +1315,7 @@ export default function App() {
           sheetStyle,
         });
         setSheetData(nextSheet);
+        void generateArchivistNotes(nextSheet);
         setSheetStyle(nextSheet.sheet_style);
         setThemeId(themeIdForStyle(nextSheet.sheet_style));
 
@@ -1268,7 +1333,7 @@ export default function App() {
       timers.forEach(clearTimeout);
       setLoading(false);
       setRunState("draft");
-      const msg = "Sheet generation failed. Check the summoner service and try again.";
+      const msg = `${LIACORIAN_ERROR_LINE} Sheet generation failed. Check the summoner service and try again.`;
       setImageError(msg);
       setSheetsStatusMsg(msg);
     }
@@ -1356,7 +1421,7 @@ export default function App() {
 
   const handleCopyCharacterJson = async () => {
     try {
-      const jsonString = JSON.stringify(sheetData, null, 2);
+      const jsonString = JSON.stringify(sheetForExport(sheetData, includeNotesInExport), null, 2);
       if (navigator.clipboard && navigator.clipboard.writeText) {
         await navigator.clipboard.writeText(jsonString);
       } else {
@@ -1651,6 +1716,16 @@ export default function App() {
 
       <div id="brand-hero" className="w-full">
         <BrandHeroBanner bg={c.bg} accent={c.accent} clash={c.clash} />
+      </div>
+
+      {/* Liacorian Bibori — the Archivist's entrance */}
+      <div className="max-w-[1600px] mx-auto px-5 md:px-10 pt-6 no-print">
+        <LiacorianEntrance
+          tokens={c}
+          selectedPathwayId={selectedPathwayId}
+          loading={loading}
+          onPathway={handlePathway}
+        />
       </div>
 
       {/* Sheets Status Banner */}
@@ -2217,6 +2292,19 @@ export default function App() {
 
         {/* Sections Workspace */}
         <main className="space-y-12 md:space-y-14 min-w-0">
+
+          <ArchivistNotesPanel
+            tokens={c}
+            notes={sheetData.archivistNotes ?? null}
+            visible={notesVisible}
+            loading={notesLoading}
+            error={notesError}
+            includeInExport={includeNotesInExport}
+            canGenerate={Boolean(sheetData.name.trim() && sheetData.overview.classRole.trim())}
+            onToggleVisible={() => setNotesVisible((v) => !v)}
+            onToggleExport={() => setIncludeNotesInExport((v) => !v)}
+            onGenerate={() => void generateArchivistNotes(sheetData as UiSheetData)}
+          />
 
           {/* Overview */}
           <section ref={(el) => { sectionRefs.current.overview = el; }} id="overview" className="sheet-page sheet-page--overview scroll-mt-[88px]">

@@ -1,5 +1,6 @@
 import { CharacterSheetData } from "../types";
 import { canonicalizeSheetStyle } from "./themeMap";
+import type { ArchivistNotes } from "./liacorian";
 
 export type UiSheetData = {
   name: string;
@@ -91,6 +92,8 @@ export type UiSheetData = {
     family: string;
   };
   stats: Array<{ key: string; label: string; value: number; desc: string }>;
+  /** Liacorian margin notes — optional, backward-compatible. */
+  archivistNotes?: ArchivistNotes;
 };
 
 function splitInventory(raw?: string): string[] {

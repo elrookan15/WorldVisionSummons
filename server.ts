@@ -7,6 +7,14 @@ import { canonicalizeSheetStyle } from "./src/lib/themeMap";
 import { buildProceduralPortrait } from "./src/lib/portraitFallback";
 import { buildCTracesGoalPrompt } from "./src/lib/prompts/cTracesGoal";
 import { archChronologerSheetSystemInstruction } from "./src/lib/prompts/archChronologer";
+import {
+  liacorianArchivistSystemInstruction,
+  liacorianArchivistUserPrompt,
+} from "./src/lib/prompts/liacorianArchivist";
+import {
+  buildFallbackArchivistNotes,
+  parseArchivistNotes,
+} from "./src/lib/liacorian";
 import { requireWvsApiAuth } from "./src/lib/apiAuth";
 import { findPersonaById, buildPersonaChatInstruction } from "./src/lib/federovPersonas";
 import { coachModeById } from "./src/lib/suggestions";
@@ -332,6 +340,58 @@ You MUST output ONLY valid JSON matching this exact structure with no extra mark
     return res.json({
       ...fallbackResult,
       _warning: "Fell back to procedural generator due to API error: " + publicProviderError(error)
+    });
+  }
+});
+
+// Liacorian Bibori margin notes: a SECOND call that annotates a finished
+// sheet. Split-brain rule — the structured sheet is read-only input here,
+// and nothing this endpoint returns is ever merged into structured fields.
+// The persona instruction stays server-side, like Arch-Chronologer/C-TRACES.
+app.post("/api/archivist-notes", ...geminiProxyGate, async (req, res) => {
+  const sheet = req.body?.sheet;
+  if (!sheet || typeof sheet !== "object" || Array.isArray(sheet)) {
+    return res.status(400).json({
+      message: "A finished character sheet is required for margin notes.",
+    });
+  }
+  // Bound the prompt: notes annotate a sheet, they do not ingest a library.
+  const sheetJson = JSON.stringify(sheet).slice(0, 60000);
+
+  const ai = getAiClient();
+  if (!ai) {
+    return res.json({
+      archivistNotes: buildFallbackArchivistNotes(sheet),
+      _warning: "No GEMINI_API_KEY found. Liacorian annotated procedurally.",
+    });
+  }
+
+  try {
+    const response = await ai.models.generateContent({
+      model: "models/gemini-3.5-flash",
+      contents: liacorianArchivistUserPrompt(sheetJson),
+      config: {
+        responseMimeType: "application/json",
+        temperature: 0.9,
+        systemInstruction: liacorianArchivistSystemInstruction(),
+      },
+    });
+    const parsed = parseJsonPayload(response.text || "");
+    const notes = parseArchivistNotes(parsed, "gemini");
+    if (!notes) {
+      return res.json({
+        archivistNotes: buildFallbackArchivistNotes(sheet),
+        _warning: "Archivist notes came back malformed; procedural notes substituted.",
+      });
+    }
+    return res.json({ archivistNotes: notes });
+  } catch (error: any) {
+    console.error("Archivist Notes Error:", error);
+    return res.json({
+      archivistNotes: buildFallbackArchivistNotes(sheet),
+      _warning:
+        "Fell back to procedural archivist notes due to API error: " +
+        publicProviderError(error),
     });
   }
 });
