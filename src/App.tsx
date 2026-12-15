@@ -630,6 +630,43 @@ const PRESETS: SheetPreset[] = [
     charClass: "Solar Living Architect",
     lore: "Cultivating soaring living-wood spires fused with photovoltaic amber crystals and sky-glass reservoirs to nurture self-sustaining sky sanctuaries.",
     items: "Amber Solar Staff,Living Chlorophyll Weave,Botanical Grafting Chisel,Crystalline Sunstone"
+  },
+  // Jonathan's four arrivals, Dec 15 2026 — library 56 to 60
+  {
+    name: "Iirquilas — The Moonbound Howl",
+    style: "Gothic Dark Fantasy",
+    category: "Nature & Wild",
+    charName: "Iirquilas",
+    charClass: "Werewolf Moon-Warden / Packless Alpha",
+    lore: "Bitten at sixteen while dragging his little sister out of a flooded millrace, Iirquilas survived the fever and woke with silver-threaded fur, a nose that reads lies like weather, and a hunger he has spent twenty years learning to aim. He patrols the pine-dark border villages that once chained him in a root cellar, leaving claw-marked warnings on trees and dead poachers on chapel steps. On full-moon nights he runs the old shepherd trails singing in a voice halfway between man and wolf, and the flocks, impossibly, follow him home safe. He wants a pack that chooses him awake, not one the moon forces on him, and he keeps a human name carved inside his belt so the beast remembers who it answers to.",
+    items: "Moon-Iron Hunting Spear,Wolf-Hide Cloak with Silver Bell Clasp,Belt Carved with His Human Name,Wolfsbane and Salt Pouch,Shepherd's Trail Map"
+  },
+  {
+    name: "Yemmit — The Velvet Overlord",
+    style: "Victorian Gothic",
+    category: "Royal & Noble",
+    charName: "Yemmit",
+    charClass: "Vampire Overlord / Sovereign of the Night Court",
+    lore: "Yemmit has ruled the gaslit Night Court for three hundred years not by terror alone but by impeccable manners: every debt recorded, every insult answered with a dinner invitation, every rival buried in a coffin lined with their own house colors. Turned as a plague-era apothecary who sold his soul for a cure that arrived one night too late, he now collects first editions, dying languages, and the last living witness to historical events, whom he keeps comfortably immortal in his library. His thralls adore him, his enemies send him birthday gifts out of caution, and his one true fear is boredom, which is why he has begun anonymously funding mortal adventurers just to watch what they do. He never drinks from the unwilling; consent, he insists, seasons the blood.",
+    items: "Ebony Cane with Concealed Silver Rapier,Velvet Court Coat with Blood-Opal Buttons,Ledger of Debts and Favors,Crystal Decanter of Willing Vintage,Seal of the Night Court"
+  },
+  {
+    name: "Aulgoreen — The Gilded Tempest",
+    style: "High Fantasy",
+    category: "Arcane & Cosmic",
+    charName: "Aulgoreen",
+    charClass: "Ancient Dragon / Hoard-Keeper of the Sky Vaults",
+    lore: "Aulgoreen is a storm-gold dragon old enough to remember when the mountain she nests on was a harbor, and she collects not coins but moments: bottled first snows, the last note of extinct birdsong, a wedding vow spoken by a couple who never met again. Kings climb her peak to bargain and descend with exactly what they asked for and one truth they did not. She takes humanoid form only to attend auctions and correct bards, wearing emerald silk and a smile with too many teeth, and she has burned exactly one city in four centuries, for melting down a library to mint commemorative spoons. Her current obsession is a mortal cartographer whose maps keep showing a coastline that does not exist yet.",
+    items: "Storm-Gold Scale Mantle,Bottled First Snow,Vial of Extinct Birdsong,Emerald Silk Court Gown,Key to the Sky Vault"
+  },
+  {
+    name: "Jontom — The Tidebound Runesmith",
+    style: "Steampunk Tinkerer",
+    category: "Combat & Martial",
+    charName: "Jontom",
+    charClass: "Dwarf Pirate/Mage / Captain of the Brass Barnacle",
+    lore: "Exiled from the deep hold of Khaz-Barum for enchanting the clan's sacred anvil to sing sea shanties, Jontom took to the waves and never looked back, which the clan counts as a blessing and the coastal navies count as a recurring incident. Captain of the rune-plated brig Brass Barnacle, he fights with a boarding axe in one hand and tide-magic in the other, calling whirlpools into harbor mouths and barnacle elementals onto enemy decks. His beard is braided with brass rings, each one a ship he has sunk or saved, and he refuses to say which. He charts his courses by starlight and stubbornness, pays his crew in shares and spell-laced grog, and is secretly writing a grimoire of sea magic in the margins of a stolen admiral's logbook.",
+    items: "Rune-Etched Boarding Axe,Brass Captain's Coat with Tide Runes,Grimoire in a Stolen Admiral's Logbook,Enchanted Compass That Points to Trouble,Flask of Spell-Laced Grog"
   }
 ];
 

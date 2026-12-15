@@ -56,6 +56,22 @@ describe("quick preset library selection", () => {
     expect(other.lore.secrets).not.toBe(buildQuickPresetSheet(preset).lore.secrets);
   });
 
+  it("library holds 60 presets with unique names, including the four new arrivals", async () => {
+    const app = await readFile(path.resolve("src/App.tsx"), "utf8");
+    const block = app.slice(app.indexOf("const PRESETS"), app.indexOf("export default function App"));
+    const names = [...block.matchAll(/^\s+name: "([^"]+)"/gm)].map((m) => m[1]);
+    expect(names).toHaveLength(60);
+    expect(new Set(names).size).toBe(60);
+    for (const arrival of ["Iirquilas", "Yemmit", "Aulgoreen", "Jontom"]) {
+      expect(block).toContain(`charName: "${arrival}"`);
+    }
+    expect(block).toContain("Werewolf");
+    expect(block).toContain("Vampire Overlord");
+    expect(block).toContain("Dragon");
+    expect(block).toContain("Dwarf Pirate/Mage");
+    expect(block).not.toContain("Dworf");
+  });
+
   it("applyPreset replaces the whole sheet and blanks the portrait until summon/generate", async () => {
     const app = await readFile(path.resolve("src/App.tsx"), "utf8");
     const apply = app.slice(app.indexOf("const applyPreset"), app.indexOf("const handleApplyProposal"));
