@@ -5,7 +5,7 @@ import {
   Bookmark, Eye, Terminal, Flame, Award, Heart, ShieldAlert,
   BookMarked, Beaker, ChartColumn, Cog, Crown, EyeOff, Feather,
   Moon, Truck, Users, FileSpreadsheet, LogIn, LogOut,
-  Star, Dices, Eraser, Dna, Layers, Flower2
+  Star, Dices, Eraser, Dna, Layers, Flower2, Palette
 } from "lucide-react";
 import { CharacterSheetData, SheetPreset } from "./types";
 import StatsRadarComparison from "./components/StatsRadarComparison";
@@ -37,7 +37,7 @@ import { sheetPageBackgroundCssVars } from "./lib/sheetPageBackgrounds";
 import { clampResource, mapGeneratedSheetToUi, mergeImportedSheet, portraitPromptContext, UiSheetData } from "./lib/sheetMapper";
 import { buildProceduralPortrait } from "./lib/portraitFallback";
 import { downloadPortrait } from "./lib/portraitDownload";
-import { framingById, FRAMING_PRESETS, type FramingId } from "./lib/portraitPresets";
+import { framingById, FRAMING_PRESETS, STYLE_PRESETS, type FramingId } from "./lib/portraitPresets";
 import {
   buildReferenceSet,
   characterKeyFor,
@@ -716,6 +716,11 @@ export default function App() {
   const [imageError, setImageError] = useState<string | null>(null);
   const [generatingImage, setGeneratingImage] = useState(false);
   const [showImageEditor, setShowImageEditor] = useState(false);
+  const [imageEditorInitialSection, setImageEditorInitialSection] = useState<"style" | undefined>(undefined);
+  const openPortraitStudio = (section?: "style") => {
+    setImageEditorInitialSection(section);
+    setShowImageEditor(true);
+  };
   const [showChatModal, setShowChatModal] = useState(false);
   const [activePresetName, setActivePresetName] = useState<string>(initialDraft?.activePresetName ?? "");
   const [draftSaveStatus, setDraftSaveStatus] = useState<"saved" | "saving" | "cleared" | "idle">(
@@ -1626,11 +1631,11 @@ export default function App() {
                 onClick={() => setShowChatModal(true)}
                 className="no-print shrink-0 flex items-center gap-1.5 px-2.5 sm:px-4 h-8 sm:h-9 rounded-full border transition hover:scale-[1.02]"
                 style={{ backgroundColor: c.card, borderColor: c.border, color: c.text }}
-                title="Ask Federov AI"
-                aria-label="Ask Federov AI"
+                title="Liacorian Bibori — World Master"
+                aria-label="Liacorian Bibori — World Master"
               >
                 <Terminal className="w-3.5 h-3.5 shrink-0" style={{ color: c.accent }} />
-                <span className="mono text-[11px] font-semibold hidden md:inline">Ask Federov AI</span>
+                <span className="mono text-[11px] font-semibold hidden md:inline">Liacorian Bibori — World Master</span>
               </button>
 
               <button
@@ -2102,6 +2107,21 @@ export default function App() {
               </button>
             </div>
           </div>
+
+          <button
+            type="button"
+            onClick={() => openPortraitStudio("style")}
+            className="no-print mt-4 w-full rounded-xl border px-4 py-3 font-bold shadow-md transition hover:scale-[1.01] active:scale-[0.99] flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-3"
+            style={{ backgroundColor: c.accent, borderColor: c.borderStrong, color: c.accentText }}
+            aria-label={`Portrait Style, ${STYLE_PRESETS.filter((preset) => preset.id !== "none").length} styles`}
+            title="Open Portrait Studio at the style picker"
+          >
+            <span className="flex items-center gap-2">
+              <Palette className="w-4 h-4" />
+              Portrait Style — {STYLE_PRESETS.filter((preset) => preset.id !== "none").length} styles
+            </span>
+            <span className="mono text-[10px] font-semibold opacity-80">Noir · Claymation · Watercolor · and more</span>
+          </button>
         </div>
       </div>
 
@@ -2291,7 +2311,7 @@ export default function App() {
                       <span>Reroll Portrait</span>
                     </button>
                     <button
-                      onClick={() => setShowImageEditor(true)}
+                      onClick={() => openPortraitStudio()}
                       className="mono text-[9px] px-2 py-0.5 rounded border transition hover:opacity-80"
                       style={{ borderColor: c.borderStrong, color: c.accent, backgroundColor: c.bg2 }}
                     >
@@ -2927,6 +2947,7 @@ export default function App() {
           imageUrl={portraitSrc}
           characterName={sheetData.name}
           sheetStyle={canonicalizeSheetStyle((sheetData as UiSheetData).sheet_style || sheetStyle)}
+          initialSection={imageEditorInitialSection}
           onClose={() => setShowImageEditor(false)}
           onSave={(newUrl) => { setImageUrl(newUrl); recordPortraitVariant(newUrl, "studio"); }}
           onGenerateSimilar={async (customPrompt, refImage) => {

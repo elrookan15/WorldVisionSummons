@@ -286,10 +286,20 @@ export default function GeminiChatModal({ onClose, characterContext, onApplyChar
         ref={panelRef}
         role="dialog"
         aria-modal="true"
-        aria-label="Federov AI chat"
+        aria-label="Liacorian Bibori — World Master chat"
         className="bg-stone-950 border border-amber-500/40 rounded-2xl w-full max-w-4xl h-[92vh] max-h-[850px] flex flex-col shadow-[0_0_60px_rgba(245,158,11,0.25)] overflow-hidden relative"
         onClick={(event) => event.stopPropagation()}
       >
+        <div aria-hidden="true" className="absolute inset-0 overflow-hidden">
+          <img
+            src="/brand/liacorian-bibori-world-master.svg"
+            alt=""
+            className="h-full w-full object-cover object-center opacity-35"
+            decoding="async"
+          />
+          <div className="absolute inset-0 bg-gradient-to-b from-stone-950/88 via-stone-950/82 to-stone-950/94" />
+        </div>
+        <div className="relative z-10 flex min-h-0 flex-1 flex-col">
         {appliedNotice && (
           <div className="absolute top-16 left-1/2 -translate-x-1/2 z-50 bg-emerald-500 text-stone-950 px-4 py-2 rounded-full font-mono text-xs font-bold shadow-2xl flex items-center gap-2 animate-bounce">
             <Check className="w-4 h-4" />
@@ -297,7 +307,7 @@ export default function GeminiChatModal({ onClose, characterContext, onApplyChar
           </div>
         )}
 
-        <div className="bg-gradient-to-r from-stone-950 via-stone-900 to-stone-950 border-b border-stone-800 px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3 shrink-0">
+        <div className="bg-gradient-to-r from-stone-950/92 via-stone-900/90 to-stone-950/92 backdrop-blur-sm border-b border-stone-800 px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <div
               className="w-11 h-11 rounded-xl flex items-center justify-center border shadow-inner shrink-0"
@@ -310,6 +320,9 @@ export default function GeminiChatModal({ onClose, characterContext, onApplyChar
               <ActiveIcon className="w-5 h-5 animate-pulse" />
             </div>
             <div className="min-w-0">
+              <h2 className="font-serif text-base sm:text-lg font-bold text-amber-100 tracking-wide truncate">
+                Liacorian Bibori — World Master
+              </h2>
               <div className="flex items-center gap-2 flex-wrap">
                 <h3 className="font-mono text-sm font-bold text-stone-100 tracking-wider truncate">
                   {activePersona.name}
@@ -341,7 +354,7 @@ export default function GeminiChatModal({ onClose, characterContext, onApplyChar
                 borderColor: `${activePersona.themeColor}70`,
                 color: activePersona.themeColor
               }}
-              title="Switch between 15 Federov AI Multiverse Personas"
+              title="Switch between 15 lore specialist personas"
               aria-expanded={showPersonaDrawer}
             >
               <Wand2 className="w-3.5 h-3.5" />
@@ -374,7 +387,7 @@ export default function GeminiChatModal({ onClose, characterContext, onApplyChar
               <div className="flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-amber-400" />
                 <span className="font-mono text-xs font-bold text-stone-200 uppercase tracking-wider">
-                  Select Federov AI Persona (15 Lore Specialists Available)
+                  Select a lore specialist persona (15 available)
                 </span>
               </div>
               <span className="text-[11px] font-sans text-stone-400">
@@ -431,7 +444,7 @@ export default function GeminiChatModal({ onClose, characterContext, onApplyChar
           </div>
         )}
 
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-stone-900/40 via-stone-950 to-stone-950">
+        <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 bg-stone-950/45">
           {messages.map((m, idx) => {
             const proposal = m.role === "model" ? parseCharacterProposal(m.text) : null;
             const findings = m.role === "model" ? parseAuditFindings(m.text) : [];
@@ -468,7 +481,7 @@ export default function GeminiChatModal({ onClose, characterContext, onApplyChar
                       <div className="flex items-center justify-between mb-2">
                         <div className="flex items-center gap-1.5 text-xs font-mono font-bold text-amber-400 uppercase tracking-wider">
                           <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                          <span>Federov Character Blueprint</span>
+                          <span>Liacorian Character Blueprint</span>
                         </div>
                         <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
                           {proposal.style}
@@ -769,6 +782,7 @@ export default function GeminiChatModal({ onClose, characterContext, onApplyChar
             <Send className="w-3.5 h-3.5" />
           </button>
         </form>
+        </div>
       </div>
     </div>
   );

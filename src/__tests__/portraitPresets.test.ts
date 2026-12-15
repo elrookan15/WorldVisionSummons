@@ -14,10 +14,11 @@ describe("portrait presets", () => {
 
   it("style presets cover Phase A6 plus expanded photo types", () => {
     expect(STYLE_PRESETS.map((s) => s.id)).toEqual([
-      "none", "painterly", "anime", "pixel", "photoreal", "ink", "mini-3d",
+      "none", "painterly", "anime", "pixel", "photoreal", "ink", "noir", "mini-3d",
       "render-3d", "claymation", "steampunk", "watercolor", "comic",
       "low-poly", "voxel", "stained-glass", "ukiyo-e", "vaporwave",
     ]);
+    expect(STYLE_PRESETS.filter((s) => s.id !== "none")).toHaveLength(17);
   });
 
   it("turnaround variant is a 16:9 front/side/back sheet with identity lock wording", () => {
@@ -43,6 +44,17 @@ describe("portrait presets", () => {
     expect(composed.aspectRatio).toBe("16:9");
     expect(composed.prompt).toContain("anime key visual");
     expect(composed.prompt).toContain("emerald lightning");
+  });
+
+  it("Noir layers monochrome hard-shadow lighting into the portrait prompt", () => {
+    const composed = composePortraitPrompt({
+      characterName: "Liacorian Bibori",
+      sheetStyle: "Gothic Dark Fantasy",
+      stylePreset: "noir",
+    });
+    expect(composed.prompt).toContain("high-contrast monochrome film noir");
+    expect(composed.prompt).toContain("venetian-blind light");
+    expect(composed.prompt).toContain("same character identity");
   });
 
   it("defaults compose a 3:4 bust with no style noise", () => {

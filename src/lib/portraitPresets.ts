@@ -3,7 +3,7 @@
 
 export type FramingId = "bust" | "full-body" | "square" | "wide";
 export type StylePresetId =
-  | "none" | "painterly" | "anime" | "pixel" | "photoreal" | "ink" | "mini-3d"
+  | "none" | "painterly" | "anime" | "pixel" | "photoreal" | "ink" | "noir" | "mini-3d"
   | "render-3d" | "claymation" | "steampunk" | "watercolor" | "comic"
   | "low-poly" | "voxel" | "stained-glass" | "ukiyo-e" | "vaporwave";
 export type VariantId = "pose" | "expression" | "outfit" | "scene" | "turnaround";
@@ -35,6 +35,7 @@ export const STYLE_PRESETS: StylePreset[] = [
   { id: "pixel", label: "Pixel", prompt: "16-bit pixel art sprite, limited palette, crisp pixels, retro RPG portrait" },
   { id: "photoreal", label: "Photoreal", prompt: "photorealistic, 85mm lens, natural skin texture, studio lighting" },
   { id: "ink", label: "Ink", prompt: "black ink illustration, cross-hatching, high contrast, minimal color wash" },
+  { id: "noir", label: "Noir", prompt: "high-contrast monochrome film noir portrait, hard shadows, venetian-blind light, deep blacks and bright highlights, keep the exact same character identity, face, hair, and signature gear" },
   { id: "mini-3d", label: "3D mini", prompt: "painted tabletop miniature on a round base, studio product photo, dramatic rim light" },
   { id: "render-3d", label: "3D render", prompt: "high-end 3D character render, subsurface scattering, cinematic three-point lighting, game key art quality" },
   { id: "claymation", label: "Claymation", prompt: "claymation stop-motion figure, hand-sculpted clay texture with fingerprint detail, miniature set, soft practical lighting" },

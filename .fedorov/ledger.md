@@ -436,3 +436,17 @@
 - Risk: Low — presentational component only; removes motion (also removes reduced-motion branch need).
 - Recurrence Count: 1
 - Status: Active
+
+## [2026-12-15] Visible Portrait Style entry, Noir, and Liacorian Bibori — World Master
+- Category: brand-ui / portrait-studio / chat
+- Persona: frontend
+- File(s): src/App.tsx, src/components/ImageEditorModal.tsx, src/components/GeminiChatModal.tsx, src/lib/portraitPresets.ts, public/brand/liacorian-bibori-world-master.svg, src/__tests__/portraitPresets.test.ts, src/__tests__/portraitStyleEntry.test.ts
+- Root Cause: The 16 named portrait styles were only reachable through Physical → Hero Portrait → Edit → scroll, so Jonathan could not find the picker from the summoner sheet; Noir was missing. The chat entry still carried the old Ask Federov AI name and no Liacorian artwork.
+- Patch: Add a full-width Portrait Style entry directly under the summoner controls, deriving its count from STYLE_PRESETS (17 named styles); it opens the existing Portrait Studio with initialSection="style" and scrolls the STYLE row into view, while the hero Edit button opens the studio exactly as before. Add Noir (high-contrast monochrome, hard shadows, venetian-blind light, identity wording). Rename the chat entry/panel to Liacorian Bibori — World Master and layer Jonathan's supplied library artwork behind a dark readability gradient; the 15 personas, Idea Coach, suggestion cards, and Apply Blueprint flow are unchanged. Artwork is a quality-82 WebP embedded in an SVG text asset because the GitHub connector snapshot path is UTF-8-only.
+- Red Test: Updated portraitPresets suite failed 2/10 before the preset existed (missing noir id and prompt).
+- Green Test: Targeted portrait suites pass; full test/lint/build evidence is recorded in the PR.
+- Regression Guard: portraitPresets.test.ts pins all 17 named style ids and Noir prompt composition; portraitStyleEntry.test.ts pins the visible entry, style-section handoff, unchanged Edit open, rename, background asset/overlay, persona rendering, and Apply Blueprint label.
+- Residual Risk: Modal scroll position and background crop/readability need deployed visual verification on desktop and mobile; live Noir generation is not exercised by unit tests.
+- Risk: Low — additive entry point and preset plus presentational chat rename/background; no API, data, auth, or generation-contract change.
+- Recurrence Count: 1
+- Status: Active
