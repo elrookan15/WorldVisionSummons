@@ -893,7 +893,7 @@ export function generateFedorovInstantCharacter(
 
   const fullLore = `${generatedName} is a ${raceDef.raceName} ${classDef.className} hailing from ${origin}. ${loreSeed} Sworn to ${faction}, their legend continues to echo across the realm.`;
 
-  return {
+  const generated: GeneratedFedorovCharacter = {
     characterName: generatedName,
     characterRace: raceDef.raceName,
     characterClass: classDef.className,
@@ -1008,4 +1008,51 @@ export function generateFedorovInstantCharacter(
       family: "Clan elders who forged their first blade upon their naming day"
     }
   };
+  // Jonathan's rule: an Instant Summon is a complete creation, never a
+  // skeleton. Expand every narrative category with contextual detail while
+  // preserving the rolled identity, stats, and inventory.
+  const who = generatedName;
+  const role = classDef.className;
+  generated.characterLore = `${fullLore} The oath was not ceremonial: ${who} has already paid for it in exile, scars, and friendships that could not survive the road. Companions learn quickly that the calm is practiced, the mercy is deliberate, and the anger, when it finally arrives, has been aimed for a long time.`;
+  generated.lore.backstory = generated.characterLore;
+  generated.lore.childhood += ` Lessons arrived disguised as chores, prayers, drills, and stories told only after the lamps were lowered. ${who} learned to read a room before reading a book, and to distrust any authority that demanded gratitude before offering truth.`;
+  generated.lore.formative += ` The victory cost more than the songs admit, and the names of the fallen still govern decisions made in safety. That night turned talent into vocation and left ${who} unable to walk past a preventable tragedy.`;
+  generated.lore.motivations += ` Beneath the public mission sits a private one: to prove the exile meant something and to build a life the lost would recognize. ${who} will trade comfort, reputation, and safety before trading away another person's chance to choose.`;
+  generated.lore.secrets += ` Only one living witness knows the full terms, and fragments of the story have begun reaching people who collect leverage. If the truth surfaces at the wrong moment, ${faction} may have to disown its champion to survive the scandal.`;
+  generated.lore.world += ` It is a realm of failing institutions, hungry new powers, and border towns deciding whether safety is worth obedience. ${who} has become an inconvenient symbol in that argument, courted by reformers and marked by those who profit from the old order.`;
+  generated.weaknesses += ` Isolation dulls judgment first and courage second, while an oath invoked in bad faith can freeze ${who} at the worst possible moment. Allies who name the trap plainly, early, are worth more than another blade.`;
+  generated.magic += `, shaped by ${role} discipline and the traditions of ${origin}. Power gathers visibly before it breaks, demanding breath, focus, and a price paid in fatigue, memory, or blood. Used carelessly it solves the immediate problem by creating a larger one with excellent timing.`;
+  generated.abilities = generated.abilities.map((ability) => ({
+    ...ability,
+    desc: `${ability.desc} ${who} uses it to change the shape of a fight rather than merely win an exchange, protecting allies and forcing enemies onto ground they did not choose. The technique demands timing and nerve; mistimed, it leaves a brief, dangerous opening.`,
+  }));
+  generated.stats = generated.stats.map((stat) => ({
+    ...stat,
+    desc: `${stat.desc}, proven under pressure rather than claimed in comfort. It shapes how ${who} solves problems, leads companions, and fails when pride or exhaustion narrows the options.`,
+  }));
+  generated.derivedStats.passives = generated.derivedStats.passives.map(
+    (passive) => `${passive}: a hard-earned specialization of ${who}, sharpened by ${origin} and tested whenever ${faction} calls in an old debt.`
+  );
+  for (const key of Object.keys(generated.signatureAttributes) as Array<keyof typeof generated.signatureAttributes>) {
+    generated.signatureAttributes[key] += ` It is visible in small choices long before it decides large ones, and companions have learned to read it as weather. Enemies who mistake it for a simple lever usually discover the mechanism has teeth.`;
+  }
+  for (const key of Object.keys(generated.personality) as Array<keyof typeof generated.personality>) {
+    generated.personality[key] += ` Under pressure this quality sharpens rather than disappears, which makes ${who} predictable to friends and dangerously misread by strangers. It is a strength with a cost attached, paid in private.`;
+  }
+  for (const key of Object.keys(generated.relationships) as Array<keyof typeof generated.relationships>) {
+    generated.relationships[key] += ` These bonds carry history, debt, and unfinished arguments, not simple loyalty. Each connection can open a door, close one, or demand a price at the exact moment ${who} can least afford it.`;
+  }
+  for (const key of ["primaryWeapon","secondaryFocus","armor","utilityTools","consumables","relics","currency"] as const) {
+    generated.equipment[key] += `, maintained with ${role} discipline and marked by travel from ${origin}. Every repair tells a story, and nothing is carried purely for show.`;
+  }
+  generated.equipment.weapons = generated.equipment.primaryWeapon;
+  generated.equipment.items += ` — the complete traveling kit of ${who}, packed in practiced order for road, ritual, and sudden violence.`;
+  generated.physical.clothing += `, cut for movement and weather, repaired in visible layers that record the road.`;
+  generated.physical.voice += `, carrying farther than expected when an order matters and dropping to a near-whisper when it matters more.`;
+  generated.physical.posture += `, with weight balanced for a sudden turn and eyes that inventory exits without seeming to.`;
+  generated.physical.marks += `, partly concealed by clothing until movement or lamplight gives it away.`;
+  generated.physical.scars += `, healed cleanly enough to prove good care and badly enough to prove the lesson.`;
+  generated.overview.origin = `${origin}, a place that shaped ${who} through discipline, loss, and an oath that still collects interest.`;
+  generated.overview.faction = `${faction}, whose protection, expectations, and old debts follow ${who} into every negotiation.`;
+  return generated;
 }

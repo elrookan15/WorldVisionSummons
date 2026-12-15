@@ -450,3 +450,17 @@
 - Risk: Low — additive entry point and preset plus presentational chat rename/background; no API, data, auth, or generation-contract change.
 - Recurrence Count: 1
 - Status: Active
+
+## [2026-12-15] Instant detailed categories + per-category manual auto-fill
+- Category: summon / manual-creation / autofill
+- Persona: frontend + API
+- File(s): src/App.tsx, server.ts, src/lib/categoryAutofill.ts, src/lib/fedorovInstantGenerator.ts, src/__tests__/categoryAutofill.test.ts
+- Root Cause: Instant Summon filled every field but many narrative categories were one thin line; manual creation had no selective way to randomize one category (e.g. Secrets or Motivations) without regenerating the whole character.
+- Patch: Instant enrichment expands lore, motivations, secrets, world, weaknesses, magic, abilities, stats, passives, signature, personality, relationships, equipment, and physical detail contextually. Shared category registry covers summon inputs plus every dossier text category; each field gets an explicit Auto-fill button calling gated POST /api/autofill-category (allowlisted category, Gemini detailed generation, procedural detailed fallback). Click replaces only that category; loading and error states leave user text unchanged on failure.
+- Red Test: categoryAutofill.test.ts failed on missing module, then on missing UI wiring and short equipment fields.
+- Green Test: 136/136 tests, lint, and build pass (recorded in PR).
+- Regression Guard: categoryAutofill.test.ts pins registry coverage, detailed contextual fallback, Instant completeness/detail thresholds, button wiring, and endpoint allowlist.
+- Residual Risk: Live Gemini per-category quality and deployed button layout density need visual verification; procedural fallback is template-based.
+- Risk: Medium-low — new gated AI endpoint reuses existing budget/auth gate; no merge/deploy in this change.
+- Recurrence Count: 1
+- Status: Active

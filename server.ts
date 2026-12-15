@@ -13,6 +13,7 @@ import { coachModeById } from "./src/lib/suggestions";
 import { requireGeminiBudget } from "./src/lib/apiRateLimit";
 import { publicProviderError } from "./src/lib/publicError";
 import { writeCodexSnapshot } from "./src/lib/codexSnapshotStore";
+import { autofillCategoryById, buildCategoryAutofillPrompt, generateCategoryFallback, type AutofillContext } from "./src/lib/categoryAutofill";
 import {
   attachProductionFrontend,
   registerGracefulShutdown,
@@ -186,6 +187,48 @@ function generateFallbackSheet(params: {
     }
   };
 }
+
+
+// Per-category auto-fill for manual creation. Explicit click only; the
+// client applies the returned value to exactly one field.
+app.post("/api/autofill-category", ...geminiProxyGate, async (req, res) => {
+  const category = autofillCategoryById(req.body?.categoryId);
+  if (!category) {
+    return res.status(400).json({ error: "Unknown autofill category" });
+  }
+  const rawContext = (req.body?.context && typeof req.body.context === "object")
+    ? req.body.context as Record<string, unknown> : {};
+  const text = (v: unknown) => typeof v === "string" ? v.slice(0, 4000) : undefined;
+  const context: AutofillContext = {
+    name: text(rawContext.name),
+    characterClass: text(rawContext.characterClass),
+    sheetStyle: text(rawContext.sheetStyle),
+    lore: text(rawContext.lore),
+    origin: text(rawContext.origin),
+    faction: text(rawContext.faction),
+    race: text(rawContext.race),
+    level: text(rawContext.level),
+    currentValue: text(rawContext.currentValue),
+    sheet: rawContext.sheet,
+  };
+  const seed = Number.isFinite(req.body?.seed) ? Number(req.body.seed) : Date.now();
+  const fallback = () => generateCategoryFallback(category.id, context, seed);
+  const ai = getAiClient();
+  if (!ai) return res.json({ category: category.id, value: fallback(), source: "procedural" });
+  try {
+    const response = await ai.models.generateContent({
+      model: "models/gemini-3.5-flash",
+      contents: buildCategoryAutofillPrompt(category, context),
+      config: { temperature: 0.9, systemInstruction: archChronologerSheetSystemInstruction(context.sheetStyle || "Gothic Dark Fantasy") },
+    });
+    const value = (response.text || "").trim().replace(/^```[a-z]*\n?|```$/gi, "").trim();
+    if (!value) throw new Error("Empty autofill response");
+    return res.json({ category: category.id, value, source: "gemini" });
+  } catch (error) {
+    console.error("Category autofill error:", publicProviderError(error));
+    return res.json({ category: category.id, value: fallback(), source: "procedural-fallback" });
+  }
+});
 
 // API endpoint to generate character sheet
 app.post("/api/generate-sheet", ...geminiProxyGate, async (req, res) => {
