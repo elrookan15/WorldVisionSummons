@@ -1,0 +1,16 @@
+---
+description: Backend API, PostgreSQL, Supabase RLS, Python/FastAPI, and OWASP/STRIDE security standards.
+globs: ["**/*.sql", "**/*.py", "**/api/**", "**/supabase/**", "**/server/**"]
+alwaysApply: false
+---
+
+# Backend, Database & Security Boundaries
+
+- **Untrusted Client:** Never trust client-side state, hidden inputs, or client-side filtering. Enforce all authorization at the database or server boundary. Classify records by identity, never by list position.
+- **Supabase & PostgreSQL:** RLS enabled on every user-facing table; verify `SELECT`, `INSERT`, `UPDATE`, and `DELETE` policies explicitly, tested as the least-privileged role — not just service role. Flag missing indexes on foreign keys and high-cardinality filter columns. Service-role keys never reach the client.
+- **Boundary Validation:** Strict schemas (Pydantic for Python/FastAPI, Zod for Node/TS) on all incoming requests and outgoing contracts. Reject unknown fields on write endpoints (mass-assignment defense).
+- **OWASP Top 10 & STRIDE:** Audit for SQL/command injection, broken authZ/IDOR, XSS, SSRF, mass assignment, and secret leakage. Parameterized queries only. Never hardcode credentials or log sensitive tokens/PII.
+- **Money & Mutation Safety:** Idempotency keys on payment/mutation endpoints; fail-closed on authorization ambiguity — deny, don't guess. AI may draft and triage; people and the database authorize payouts and contact.
+- **Rate Limits & Abuse:** Auth, signup, and expensive endpoints get rate limiting and lockout/backoff. Respect upstream provider rate limits — a 429 means stop, not retry harder.
+- **Complexity & Queries:** Flag N+1 patterns; state Big-O for non-trivial pipelines. Performance claims require `EXPLAIN` evidence.
+- **Migrations:** Forward-only, idempotent where feasible, reversible or with a stated rollback; destructive statements (DROP, TRUNCATE, unscoped DELETE) require explicit human approval.

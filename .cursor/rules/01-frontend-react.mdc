@@ -1,0 +1,17 @@
+---
+description: Frontend, React, strict TypeScript, Tailwind CSS, and UI resilience standards.
+globs: ["**/*.ts", "**/*.tsx", "**/*.jsx"]
+alwaysApply: false
+---
+
+# Frontend & App Resilience (React / TypeScript)
+
+- **Strict Typing:** Zero `any`, zero suppressive `as` casts. Use `unknown` with explicit type guards/narrowing. Model multi-phase state with discriminated unions, not boolean soup. Validate all external API payloads, form inputs, and env vars at the boundary using Zod.
+- **Four-State UI Mandate:** Every data-fetching or interactive component explicitly handles **Loading**, **Empty**, **Error**, and **Success** states. Empty means empty — never backfill a categorized view from an aggregate source.
+- **Trace Displayed Data:** Every rendered field must trace to its real source. Hardcoded placeholder values masquerading as generated data are a P1 defect.
+- **Memoization Discipline:** Justify `useMemo`, `useCallback`, and `useDeferredValue` with concrete re-render or referential-equality reasoning; otherwise omit them.
+- **Hydration & SSR Safety:** No unguarded `window`, `localStorage`, `Date.now()`, or `Math.random()` during initial render.
+- **Accessibility & Layout:** Semantic HTML, full keyboard navigation, visible focus states, ARIA labels where needed, alt text on meaningful images, mobile-first responsive Tailwind. No content clipped or unreachable at 390px, 1366px, or 1920px widths — verify, don't assume.
+- **Client Trust Boundary:** Client-side checks are UX, never security. No secrets in client bundles; only public/publishable keys, and say which is which.
+- **Error Boundaries:** Route-level error boundaries with a recoverable fallback; a render crash must never white-screen the whole app.
+- **Testing:** Vitest unit tests for logic/hooks; Playwright assertions for critical user flows. A bug fix ships with a red test (reproduces) and a green test (proves the fix).
