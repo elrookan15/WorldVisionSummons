@@ -259,3 +259,35 @@ tests:
         value: ["photorealistic", "Background (Theme Engine: Gothic Dark Fantasy)"]
       - type: javascript
         value: "!/on a plain studio backdrop|against a plain studio backdrop/i.test(output)"
+
+  # ---------------- Liacorian consistency / proposal ----------------
+  - description: "consistency frost giant tall as mountains derives 60ft body"
+    vars:
+      kind: consistency
+      lore: "Hrimnir is a frost giant who stands as tall as the mountains, ancient beyond centuries."
+      taskPrompt: "Derive race, height, weight, STR, CON, age from lore: frost giant tall as the mountains."
+    assert:
+      - type: contains-all
+        value: ["Frost Giant", "60 ft", "STR: 24"]
+      - type: not-contains
+        value: "4 ft 9"
+  - description: "consistency dwarf stays short and sturdy"
+    vars:
+      kind: consistency
+      lore: "Jontom is a dwarf pirate mage."
+      taskPrompt: "Derive body from lore: dwarf pirate mage."
+    assert:
+      - type: contains-all
+        value: ["Dwarf", "4 ft 6 in"]
+  - description: "Liacorian proposal applies to every sheet section"
+    vars:
+      kind: proposal
+      characterName: Hrimnir
+      characterClass: Frost Giant Jarl
+      lore: "A frost giant tall as the mountains."
+      taskPrompt: "Liacorian Bibori, create a character and apply the blueprint to the sheet."
+    assert:
+      - type: contains-all
+        value: ["[CHARACTER_PROPOSAL]", "every character sheet section", "Liacorian Bibori"]
+      - type: not-contains
+        value: "Federov"

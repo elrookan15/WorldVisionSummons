@@ -14,6 +14,7 @@ import type { SheetPreset } from "../types";
 import { generateCategoryFallback, type AutofillContext } from "./categoryAutofill";
 import type { UiSheetData } from "./sheetMapper";
 import { canonicalizeSheetStyle } from "./themeMap";
+import { repairSheetConsistency } from "./sheetConsistency";
 
 function hashSeed(text: string): number {
   let h = 2166136261;
@@ -46,7 +47,7 @@ export function buildQuickPresetSheet(preset: SheetPreset): UiSheetData {
     ["INT", "Intelligence"], ["WIS", "Wisdom"], ["CHA", "Charisma"],
   ];
 
-  return {
+  return repairSheetConsistency({
     name: preset.charName,
     title: epithet ? `${epithet} • ${preset.charClass}` : `${preset.charClass} of ${preset.category}`,
     player: "Quick Preset Library",
@@ -151,5 +152,5 @@ export function buildQuickPresetSheet(preset: SheetPreset): UiSheetData {
       value: 9 + ((baseSeed >> (i * 4)) % 11),
       desc: fill("stats.desc", i + 1),
     })),
-  };
+  }).sheet;
 }
