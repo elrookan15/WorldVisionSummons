@@ -1,3 +1,5 @@
+import { genreFlavorGuidance, genreFlavorValue } from "./genreFlavor";
+
 export interface AutofillCategory {
   id: string;
   label: string;
@@ -90,6 +92,8 @@ export function generateCategoryFallback(id: string, context: AutofillContext = 
   const name = context.name?.trim() || "the summoned wanderer";
   const cls = context.characterClass?.trim() || "oathbound adventurer";
   const style = context.sheetStyle?.trim() || "Gothic Dark Fantasy";
+  const flavored = genreFlavorValue(id, style, seed, name);
+  if (flavored) return flavored;
   const origin = context.origin?.trim() || "a borderland sanctuary that no longer appears on honest maps";
   const faction = context.faction?.trim() || "the keepers who first recognized the calling";
   const race = context.race?.trim() || "a lineage marked by old bargains";
@@ -105,7 +109,6 @@ export function generateCategoryFallback(id: string, context: AutofillContext = 
     "title": `${cls} of ${origin.replace(/^the /i,"")}`,
     "player": "WorldVision Summoned Creation",
     "overview.race": race,
-    "overview.age": `${24 + (Math.abs(seed) % 40)} years, weathered beyond the number by hard travel`,
     "overview.gender": pick(["Female (she/her)","Male (he/him)","Nonbinary (they/them)"], seed),
     "overview.alignment": pick(["Neutral Good, oath before law","Chaotic Good, mercy before orders","Lawful Neutral, contract before comfort"], seed),
     "overview.classRole": cls,
@@ -160,6 +163,7 @@ export function buildCategoryAutofillPrompt(category: AutofillCategory, context:
       ? "Write detailed, specific text, normally 2-4 sentences unless the category is a list. No placeholders, no markdown, no label prefix."
       : "Write a specific value with useful detail where the field allows it. No placeholders, no markdown, no label prefix.",
     "Preserve every supplied fact. Do not contradict names, class, style, lore, origin, faction, race, or level in context.",
+    genreFlavorGuidance(context.sheetStyle),
     `Context JSON: ${safeContext}`,
   ].join("\n");
 }

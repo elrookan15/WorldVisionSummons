@@ -17,7 +17,12 @@ resistance in context lore, Theme Engine background by default, explicit
 background override precedence, non-background custom prompts *not*
 overriding, turnaround plain-background exception, noir identity
 preservation, 8-bit pixel background, style-alias canonicalization, and
-photoreal style not collapsing the background to a studio backdrop.
+photoreal style not collapsing the background to a studio backdrop,
+and three genre-flavor boundaries (Cyberpunk credchips without crowns,
+Samurai ryo/mon, 8-Bit age in loops). The other ten genres are graded
+in `src/__tests__/genreFlavor.test.ts`. Autofill templates include the
+genre-flavor sentence now appended by `buildCategoryAutofillPrompt` /
+`genreFlavorGuidance`.
 Every case also asserts: no placeholders, no markdown scaffolding, and no
 secret-shaped strings in the output.
 
@@ -27,7 +32,7 @@ Promptfoo is MIT-licensed. It is invoked pinned via `npx`, **not** added to
 `package.json`, so the app bundle and lockfile are untouched:
 
 ```bash
-npx -y promptfoo@0.127.0 eval -c evals/promptfoo/promptfooconfig.yaml --no-cache
+npx -y promptfoo@0.127.0 eval -c evals/promptfoo/promptfooconfig.yaml --no-cache --no-share
 ```
 
 Node 22.22+ (or 24.15+ on the 24 line) is required by Promptfoo 0.127.
@@ -57,5 +62,6 @@ here rather than hidden.
 
 ## Not in scope
 
-No CI wiring, no `package.json`/lockfile change, no deploy change. Wiring
-this into CI (mock mode is free and deterministic) is a follow-up decision.
+No `package.json`/lockfile change and no deploy change. CI already runs
+this same mock command (`.github/workflows/ci.yml`); it does not call a
+live model.

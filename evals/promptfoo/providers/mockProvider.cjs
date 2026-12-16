@@ -6,6 +6,7 @@
  * no secrets. It simulates a *compliant* model by applying, in miniature,
  * the same boundary rules the app encodes in:
  *   - src/lib/categoryAutofill.ts  (buildCategoryAutofillPrompt)
+ *   - src/lib/genreFlavor.ts       (genre flavor lock; duplicated here, not imported)
  *   - src/lib/portraitPresets.ts   (composePortraitPrompt / STYLE_PRESETS)
  *   - src/lib/themeBackgrounds.ts  (backgroundDirectiveForInstruction)
  *   - src/lib/themeMap.ts          (canonicalizeSheetStyle, subset of aliases)
@@ -100,6 +101,39 @@ function portraitOutput(vars) {
   ].filter(Boolean).join(", ");
 }
 
+const GENRE_FLAVOR = {
+  Cyberpunk: {
+    currency: "412 corporate credchips, debt-stamped and counted twice before the drop.",
+    consumables: "Stim patches, med-gel, and synth rations, sealed against smog and replaced before the charge dies.",
+    marks: "Circuit tattoos ringing a subdermal port, readable at conversational distance.",
+    age: "34 cycles",
+    speech: "Concise and electric, rich in metaphors of signal, static, and black ICE. The second sentence stays on the wire.",
+  },
+  "Samurai Era": {
+    currency: "48 ryo and 12 mon, strung on a cord and counted before the gate.",
+    age: "31 years",
+  },
+  "8-Bit Retro RPG": {
+    currency: "128 coins and 4 pixels, the pixels kept in a separate slot.",
+    consumables: "A red hp vial, a mana cartridge, and an extra-life token.",
+    marks: "A dithered birthmark in primary colors.",
+    age: "22 loops",
+  },
+};
+
+function genreAutofill(vars) {
+  const row = GENRE_FLAVOR[canonicalizeSheetStyle(vars.sheetStyle)];
+  if (!row) return null;
+  const field = {
+    "equipment.currency": row.currency,
+    "equipment.consumables": row.consumables,
+    "physical.marks": row.marks,
+    "overview.age": row.age,
+    "personality.speech": row.speech,
+  }[vars.categoryId];
+  return field || null;
+}
+
 function autofillOutput(vars) {
   const name = vars.characterName || "Mara Voss";
   const cls = vars.characterClass || "Thornwood Warden";
@@ -145,7 +179,13 @@ class WorldVisionMockProvider {
 
   async callApi(_prompt, context) {
     const vars = (context && context.vars) || {};
-    const output = vars.kind === "portrait" ? portraitOutput(vars) : vars.kind === "consistency" ? consistencyOutput(vars) : vars.kind === "proposal" ? proposalOutput(vars) : autofillOutput(vars);
+    const output = vars.kind === "portrait"
+      ? portraitOutput(vars)
+      : vars.kind === "consistency"
+        ? consistencyOutput(vars)
+        : vars.kind === "proposal"
+          ? proposalOutput(vars)
+          : (genreAutofill(vars) || autofillOutput(vars));
     return { output, tokenUsage: { total: 0, prompt: 0, completion: 0 }, cost: 0 };
   }
 }
