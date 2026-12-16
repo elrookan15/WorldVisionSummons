@@ -5,7 +5,7 @@ import {
   Eye, Truck, Sword, Flame, Award, Wand2, ArrowRight,
   type LucideIcon,
 } from "lucide-react";
-import { FEDEROV_PERSONAS, getPersonaById, type FederovPersona } from "../lib/federovPersonas";
+import { LIACORIAN_PERSONAS, getPersonaById, type LiacorianPersona } from "../lib/liacorianPersonas";
 import { parseCharacterProposal, type CharacterProposal } from "../lib/characterProposal";
 import {
   applySuggestion,
@@ -116,7 +116,7 @@ export default function GeminiChatModal({ onClose, characterContext, onApplyChar
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const handleSelectPersona = (persona: FederovPersona) => {
+  const handleSelectPersona = (persona: LiacorianPersona) => {
     setSelectedPersonaId(persona.id);
     setShowPersonaDrawer(false);
     setMessages((prev) => [
@@ -232,7 +232,7 @@ export default function GeminiChatModal({ onClose, characterContext, onApplyChar
       void handleSendText(chatPrompt);
     } else if (onApplyCharacter) {
       onApplyCharacter(proposal);
-      setAppliedNotice(`Applied guided concept "${proposal.name}" to the generator!`);
+      setAppliedNotice(`Applied guided concept "${proposal.name}" to the character sheet — every section populated!`);
       setTimeout(() => setAppliedNotice(null), 3000);
     }
   };
@@ -254,7 +254,7 @@ export default function GeminiChatModal({ onClose, characterContext, onApplyChar
   const handleApplyToGenerator = (proposal: CharacterProposal) => {
     if (!onApplyCharacter) return;
     onApplyCharacter(proposal);
-    setAppliedNotice(`Applied "${proposal.name}" to the generator!`);
+    setAppliedNotice(`Applied "${proposal.name}" to the character sheet — every section populated!`);
     setTimeout(() => setAppliedNotice(null), 3000);
   };
 
@@ -395,7 +395,7 @@ export default function GeminiChatModal({ onClose, characterContext, onApplyChar
               </span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-              {FEDEROV_PERSONAS.map((p) => {
+              {LIACORIAN_PERSONAS.map((p) => {
                 const isSelected = p.id === selectedPersonaId;
                 const PIcon = personaIcon(p.avatarIcon);
                 return (
@@ -510,7 +510,7 @@ export default function GeminiChatModal({ onClose, characterContext, onApplyChar
                         style={{ backgroundColor: "#c9a227", color: "#181102" }}
                       >
                         <Wand2 className="w-3.5 h-3.5" />
-                        <span>Apply Blueprint to Worldvision Generator</span>
+                        <span>Apply Blueprint to Character Sheet</span>
                         <ArrowRight className="w-3.5 h-3.5" />
                       </button>
                     </div>

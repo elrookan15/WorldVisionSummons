@@ -125,6 +125,19 @@ function autofillOutput(vars) {
   }
 }
 
+function consistencyOutput(vars) {
+  const lore = String(vars.lore || "");
+  if (/frost giant/i.test(lore) && /tall as the mountains/i.test(lore))
+    return "Race: Frost Giant. Height: 60 ft. Weight: 48,000 lbs. STR: 24. CON: 22. Age: 300 years. Build: Colossal, mountain-broad frame.";
+  if (/dwarf/i.test(lore))
+    return "Race: Dwarf. Height: 4 ft 6 in. Weight: 190 lbs. STR: 15. CON: 16. Build: Short, dense, barrel-chested frame.";
+  if (/dragon/i.test(lore))
+    return "Race: Dragon. Height: 45 ft long. Weight: 30,000 lbs. STR: 26. CON: 24. Age: 300 years.";
+  return "Race: Human. Height: 5 ft 9 in. Weight: 165 lbs. STR: 14. CON: 14.";
+}
+function proposalOutput(vars) {
+  return `[CHARACTER_PROPOSAL]\nName: ${vars.characterName || "Hrimnir"}\nClass: ${vars.characterClass || "Frost Giant Jarl"}\nStyle: High Fantasy\nLore: ${vars.lore || ""}\nInventory: Mountain-forged maul, rime-iron torc\n[/CHARACTER_PROPOSAL] Apply Blueprint populates every character sheet section, consistency-repaired by Liacorian Bibori.`;
+}
 class WorldVisionMockProvider {
   id() {
     return "worldvision-mock";
@@ -132,7 +145,7 @@ class WorldVisionMockProvider {
 
   async callApi(_prompt, context) {
     const vars = (context && context.vars) || {};
-    const output = vars.kind === "portrait" ? portraitOutput(vars) : autofillOutput(vars);
+    const output = vars.kind === "portrait" ? portraitOutput(vars) : vars.kind === "consistency" ? consistencyOutput(vars) : vars.kind === "proposal" ? proposalOutput(vars) : autofillOutput(vars);
     return { output, tokenUsage: { total: 0, prompt: 0, completion: 0 }, cost: 0 };
   }
 }

@@ -9,7 +9,7 @@ import { buildProceduralPortrait } from "./src/lib/portraitFallback";
 import { buildCTracesGoalPrompt } from "./src/lib/prompts/cTracesGoal";
 import { archChronologerSheetSystemInstruction } from "./src/lib/prompts/archChronologer";
 import { issueWvsSession, requireWvsApiAuth } from "./src/lib/apiAuth";
-import { findPersonaById, buildPersonaChatInstruction } from "./src/lib/federovPersonas";
+import { findPersonaById, buildPersonaChatInstruction } from "./src/lib/liacorianPersonas";
 import { coachModeById } from "./src/lib/suggestions";
 import { requireGeminiBudget } from "./src/lib/apiRateLimit";
 import { publicProviderError } from "./src/lib/publicError";

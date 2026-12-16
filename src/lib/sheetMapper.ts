@@ -1,5 +1,6 @@
 import { CharacterSheetData } from "../types";
 import { canonicalizeSheetStyle } from "./themeMap";
+import { repairSheetConsistency } from "./sheetConsistency";
 
 export type UiSheetData = {
   name: string;
@@ -247,7 +248,7 @@ export function mapGeneratedSheetToUi(
   const physical = data.character_data?.physical_attributes;
   const characterClass = data.character_data?.character_class || "Adventurer";
 
-  return {
+  return repairSheetConsistency({
     name: data.character_data?.character_name || "Unnamed Summon",
     title: `${data.character_data?.character_class || "Adventurer"} • Tier ${levelNum}`,
     player: extras.playerName?.trim() ? "Summoned Hero" : "Autonomous Inference",
@@ -343,7 +344,7 @@ export function mapGeneratedSheetToUi(
       { key: "WIS", label: "Wisdom", value: data.rpg_stats?.core_attributes?.wis || 14, desc: "Perception & intuition" },
       { key: "CHA", label: "Charisma", value: data.rpg_stats?.core_attributes?.cha || 14, desc: "Presence & resolve" },
     ],
-  };
+  }).sheet;
 }
 
 export function portraitPromptContext(sheet: UiSheetData) {

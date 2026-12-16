@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
-  FEDEROV_PERSONAS,
+  LIACORIAN_PERSONAS,
   buildPersonaChatInstruction,
   findPersonaById,
   getPersonaById,
-} from "../lib/federovPersonas";
+} from "../lib/liacorianPersonas";
 import { parseCharacterProposal, stripProposalBlock } from "../lib/characterProposal";
 
-describe("federovPersonas", () => {
+describe("liacorianPersonas", () => {
   it("ships 15 unique allowlisted persona ids", () => {
-    const ids = FEDEROV_PERSONAS.map((p) => p.id);
+    const ids = LIACORIAN_PERSONAS.map((p) => p.id);
     expect(ids).toHaveLength(15);
     expect(new Set(ids).size).toBe(15);
     expect(ids).toContain("archivist");
@@ -17,7 +17,7 @@ describe("federovPersonas", () => {
   });
 
   it("resolves known ids and ignores unknown ones", () => {
-    expect(findPersonaById("cyber-fixer")?.name).toBe("Kaelen Federov");
+    expect(findPersonaById("cyber-fixer")?.name).toBe("Kaelen Bibori");
     expect(findPersonaById("not-a-persona")).toBeUndefined();
     expect(getPersonaById("garbage").id).toBe("archivist");
   });
@@ -34,7 +34,7 @@ describe("federovPersonas", () => {
       inventory: "Ashen saber",
       currentSeed: 42,
     });
-    expect(instruction).toContain("ACTIVE PERSONA: Archivist Federov");
+    expect(instruction).toContain("ACTIVE PERSONA: Archivist Liacorian Bibori");
     expect(instruction).toContain("Currently Summoned Character: Ada (Hexblade, Level 7)");
     expect(instruction).toContain("[CHARACTER_PROPOSAL]");
     expect(instruction).toContain("BioMechanical, 1980s 3D Render, Solarpunk Utopia");

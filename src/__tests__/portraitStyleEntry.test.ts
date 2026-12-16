@@ -35,8 +35,8 @@ describe("portrait style entry and Liacorian World Master", () => {
     expect(chat).toContain("/brand/liacorian-bibori-world-master.svg");
     expect(chat).toContain("opacity-75");
     expect(chat).toContain("from-stone-950/55 via-stone-950/45 to-stone-950/72");
-    expect(chat).toContain("FEDEROV_PERSONAS.map");
-    expect(chat).toContain("Apply Blueprint to Worldvision Generator");
+    expect(chat).toContain("LIACORIAN_PERSONAS.map");
+    expect(chat).toContain("Apply Blueprint to Character Sheet");
     expect(asset.size).toBeGreaterThan(100_000);
   });
 });

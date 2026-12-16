@@ -24,6 +24,8 @@ import { compilePortraitPrompt } from "./lib/prompts/generators";
 import { withWvsApiHeaders } from "./lib/apiClientHeaders";
 import { generateFedorovInstantCharacter } from "./lib/fedorovInstantGenerator";
 import { buildQuickPresetSheet } from "./lib/quickPreset";
+import { buildProposalSheet } from "./lib/proposalSheet";
+import { repairSheetConsistency } from "./lib/sheetConsistency";
 import {
   createBlankSheetData,
   loadSavedDraft,
@@ -1173,29 +1175,26 @@ export default function App() {
     lore: string;
     inventory: string;
   }) => {
-    if (proposal.name) setCharacterName(proposal.name);
-    if (proposal.classRole) setCharacterClass(proposal.classRole);
-    const style = proposal.style ? canonicalizeSheetStyle(proposal.style) : null;
-    if (style) {
-      setSheetStyle(style);
-      setThemeId(themeIdForStyle(style));
-    }
-    if (proposal.lore) setCharacterLore(proposal.lore);
-    if (proposal.inventory) setInventoryItems(proposal.inventory);
+    // Liacorian creation populates the WHOLE sheet, every section,
+    // consistency-repaired; portrait blanks until Summon / Generate.
+    const sheet = buildProposalSheet(proposal);
+    setCharacterName(sheet.name);
+    setCharacterClass(proposal.classRole);
+    setCharacterLevel(String(sheet.derivedStats.level));
+    setSheetStyle(sheet.sheet_style);
+    setThemeId(themeIdForStyle(sheet.sheet_style));
+    setCharacterLore(proposal.lore);
+    setInventoryItems(proposal.inventory);
     setActivePresetName("");
-    setSheetData((prev) => ({
-      ...prev,
-      name: proposal.name || prev.name,
-      sheet_style: style || prev.sheet_style,
-      overview: {
-        ...prev.overview,
-        classRole: proposal.classRole || prev.overview.classRole,
-      },
-      lore: {
-        ...prev.lore,
-        backstory: proposal.lore || prev.lore.backstory,
-      },
-    }));
+    setSheetData(sheet);
+    setImageUrl(null);
+    setImageEngine(null);
+    setImageError(null);
+    setPortraitVariants([]);
+    setIdentityLock(false);
+    setActiveCodexId(null);
+    setPortraitAwaitingSummon(true);
+    setRunState("draft");
   };
 
   // B1 Idea Coach: apply/undo touches exactly one generator field.
@@ -1221,7 +1220,7 @@ export default function App() {
     }
   };
 
-  const handleFedorovInstantSummon = () => {
+  const handleLiacorianInstantSummon = () => {
     const generated = generateFedorovInstantCharacter(PRESETS);
     setCharacterName(generated.characterName);
     setCharacterClass(generated.characterClass);
@@ -1232,10 +1231,10 @@ export default function App() {
     setSheetStyle(style);
     setThemeId(themeIdForStyle(style));
     setActivePresetName("");
-    setSheetData({
+    setSheetData(repairSheetConsistency({
       name: generated.characterName,
       title: `${generated.characterClass} • Level ${generated.characterLevel}`,
-      player: "FEDOROV Instant Summon",
+      player: "Liacorian Bibori Instant Summon",
       sheet_style: style,
       overview: generated.overview,
       physical: generated.physical,
@@ -1250,7 +1249,7 @@ export default function App() {
       personality: generated.personality,
       relationships: generated.relationships,
       stats: generated.stats,
-    });
+    }).sheet);
     setRunState("completed");
     setCurrentStep(9);
     setLoading(false);
@@ -1552,11 +1551,11 @@ export default function App() {
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
-              id="fedorov-instant-summon-header-btn"
-              onClick={handleFedorovInstantSummon}
+              id="liacorian-instant-summon-header-btn"
+              onClick={handleLiacorianInstantSummon}
               className="no-print shrink-0 flex items-center gap-1 px-2.5 sm:px-3.5 h-8 sm:h-9 rounded-full font-bold border transition hover:scale-105 active:scale-95 shadow-md cursor-pointer"
               style={INSTANT_SUMMON_STYLE}
-              title="FEDOROV Instant Summon — generate a complete random character instantly"
+              title="Liacorian Bibori Instant Summon — generate a complete random character instantly"
             >
               <Zap className="w-3.5 h-3.5 fill-black text-black shrink-0" />
               <span className="mono text-[10px] sm:text-[11px] font-black tracking-wide uppercase">
@@ -1901,11 +1900,11 @@ export default function App() {
               <div className="flex items-center gap-2 w-full md:w-auto">
                 <button
                   type="button"
-                  id="fedorov-instant-summon-top-btn"
-                  onClick={handleFedorovInstantSummon}
+                  id="liacorian-instant-summon-top-btn"
+                  onClick={handleLiacorianInstantSummon}
                   className="px-4 py-2 rounded-xl text-xs font-bold shadow-md flex items-center gap-2 transition hover:scale-[1.03] active:scale-95 border cursor-pointer shrink-0"
                   style={INSTANT_SUMMON_STYLE}
-                  title="FEDOROV Instant Summon — generate a complete random character instantly"
+                  title="Liacorian Bibori Instant Summon — generate a complete random character instantly"
                 >
                   <Zap className="w-3.5 h-3.5 fill-black text-black" />
                   <span className="uppercase tracking-wide">Instant Summon</span>
@@ -2148,11 +2147,11 @@ export default function App() {
             <div className="flex items-end">
               <button
                 type="button"
-                id="fedorov-instant-summon-action-btn"
-                onClick={handleFedorovInstantSummon}
+                id="liacorian-instant-summon-action-btn"
+                onClick={handleLiacorianInstantSummon}
                 className="w-full h-10 rounded-lg font-extrabold text-sm shadow-md flex items-center justify-center gap-2 transition hover:scale-[1.02] active:scale-95 border cursor-pointer"
                 style={INSTANT_SUMMON_STYLE}
-                title="FEDOROV Instant Summon — generate a complete random character instantly (no AI call)"
+                title="Liacorian Bibori Instant Summon — generate a complete random character instantly (no AI call)"
               >
                 <Zap className="w-4 h-4 fill-black text-black" />
                 <span className="uppercase tracking-wide">Instant Summon</span>
