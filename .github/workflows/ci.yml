@@ -5,6 +5,10 @@ on:
   push:
     branches: [main]
 
+# Checkout + local commands only. The mock-eval job must not receive a write token.
+permissions:
+  contents: read
+
 jobs:
   lint-and-test:
     runs-on: ubuntu-latest
@@ -28,3 +32,28 @@ jobs:
 
       - name: Unit tests
         run: npm test
+
+  # Deterministic offline harness. Same triggers as lint-and-test.
+  # promptfoo@0.127.0 has no --fail-on-error flag (unknown option exits 1).
+  # Assertion failures and provider errors exit 100; config/runtime errors exit 1.
+  # Both are non-zero, so this step fails the job. npx is the only network use.
+  promptfoo-mock-evals:
+    name: Promptfoo mock evals
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+
+      - name: Run Promptfoo mock evals
+        env:
+          PROMPTFOO_DISABLE_TELEMETRY: "1"
+          PROMPTFOO_DISABLE_UPDATE: "1"
+          PROMPTFOO_DISABLE_REMOTE_GENERATION: "true"
+          PROMPTFOO_DISABLE_SHARING: "1"
+        run: npx -y promptfoo@0.127.0 eval -c evals/promptfoo/promptfooconfig.yaml --no-cache --no-share
