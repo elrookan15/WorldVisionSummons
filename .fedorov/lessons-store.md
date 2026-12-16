@@ -88,11 +88,26 @@ Cap: 12 active. Merge duplicates. Patterns only — no secrets, no proprietary s
 - Times_applied / succeeded: 1 / 1
 - Status: candidate
 
+## SIL-007
+- Date: 2026-12-16
+- Language/framework: Vitest + Promptfoo / WorldVision Summons
+- Task_type: FEATURE (genre flavor)
+- Situation: An operator names an exact suite total that is only a few cases above the verified baseline, while the feature must still cover every genre.
+- Symptom: `it.each` over 13 styles counts as 13 tests and overshoots the named total even though the assertions are the right ones.
+- Root_cause_pattern: Vitest counts each `it.each` row as its own test. A requested total is a count of `it` blocks, not a count of genres.
+- Strategy: Loop the genres inside the few `it` blocks the delta allows. Keep one block for the reported regression and one for the coherence rule. Do not add empty tests to hit a number, and do not drop a genre to shrink the count.
+- Detection_check: `npm test` summary is not the named total, or a genre style is absent from the new test file.
+- Evidence: Baseline on 8da5534 was 152 unit / 19 Promptfoo. After folding the 13-genre loops into 5 `it` blocks and 3 Promptfoo cases: `npm test` 157 passed; Promptfoo 0.127.0 `--no-cache --no-share` 22 passed, 0 failed, 0 errors.
+- Confidence: medium
+- Times_applied / succeeded: 1 / 1
+- Status: candidate
+
 ## Regression set (fixed)
 1. Instant Summon — `src/__tests__/fedorovInstantGenerator.test.ts`
 2. Draft IO — `src/__tests__/characterDraft.test.ts`
 3. Personas / proposal parse — `src/__tests__/federovPersonas.test.ts`
 4. `npx tsc --noEmit`
 5. Production static brand paths — `src/__tests__/productionServer.test.ts`
+6. Genre flavor lock — `src/__tests__/genreFlavor.test.ts`
 
 Re-run these after each port. If any fail, do not add lessons — fix the regression first.

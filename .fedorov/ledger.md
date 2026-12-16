@@ -2,6 +2,7 @@
 
 | Date | Title | Category | Persona | Status |
 |------|-------|----------|---------|--------|
+| 2026-12-16 | Genre flavor lock for all 13 Visual Codex genres | other | frontend | Active |
 | 2026-10-06 | Official logo brand pack + favicons + OG meta | ui-theming | frontend | Active |
 | 2026-10-04 | Port 3 extra themes + presets (13 visual genres) | ui-theming | frontend | Active |
 | 2026-10-04 | FEDOROV chat personas + apply proposal | provider-integration | frontend | Active |
@@ -500,3 +501,18 @@
 - Green Test: 146/146 tests, lint, build pass; bundle grep clean.
 - Residual Risk: Session cookie is a casual-abuse gate, not user auth (any visitor gets one; rate limit 60/min/IP per instance is the cost control). Backlog: CSP, distributed rate limiting, 16mb JSON body, Firebase/Prisma transitive advisories, actual secret rotation at deploy.
 - Status: Active
+
+## [2026-12-16] Genre flavor lock for all 13 Visual Codex genres
+- Category: other
+- Persona: frontend
+- File(s): src/lib/genreFlavor.ts, src/lib/fedorovInstantGenerator.ts, src/lib/categoryAutofill.ts, src/lib/sheetConsistency.ts, src/lib/prompts/archChronologer.ts, src/__tests__/genreFlavor.test.ts, evals/promptfoo/promptfooconfig.yaml, evals/promptfoo/providers/mockProvider.cjs, evals/promptfoo/README.md
+- Requester / Rationale: Jonathan, 2026-12-16. Recreation from description after PR #46 (8da5534). Core identity held; flavor still leaked a shared fantasy pool onto other genres. The missing flavor-lock commit was not fetched or cherry-picked.
+- Root Cause: Instant summon and the shared autofill fallback filled currency, consumables, marks, age, and speech from one fantasy pool (Imperial Gold Crowns, class kegs, tribal marks, winters, wilderness/sky). Race weight caps were independent of STR, and consistency raised only null or giant masses, so a STR-19 body could stay at 150 lbs.
+- Patch: Typed per-genre pools for all 13 styles. Instant generator, category fallback, and quick-preset/proposal fills read the sheet's own genre. Consistency rewrites ancient age in that genre's unit and raises human-scale weight when STR >= 16 and the listed pounds sit under 0.92 of the strength target. Autofill and Arch-Chronologer prompts append the same guidance. No new model call.
+- Red Test: On main 8da5534, before this patch, `fedorovInstantGenerator.ts` hardcoded Imperial Gold Crowns, winters, a tribal-mark pool, wilderness/sky speech, and the Berserker keg. No failing CLI was re-run after the patch replaced that source; the defect is that inspected source. An intermediate assertion in this session failed because it required the substring stim/med-gel/synth while the other Cyberpunk consumable had rolled; the assertion was widened to any pool item. That failure was the test, not the lock.
+- Green Test: 2026-12-16 — `npm run lint` exit 0; `npm test` 157 passed (152 on 8da5534 + 5); `npm run build` exit 0; `npx -y promptfoo@0.127.0 eval -c evals/promptfoo/promptfooconfig.yaml --no-cache --no-share` 22 passed, 0 failed, 0 errors (19 on main + 3).
+- Regression Guard: `src/__tests__/genreFlavor.test.ts` loops all 13 genres for seeded flavor, forbidden leakage, prompt guidance, age units, and extra seeds, and pins the Cyberpunk leak list plus the 6'1"/STR 19 weight repair. Promptfoo pins Cyberpunk credchips, Samurai ryo/mon, and 8-Bit loops.
+- Residual Risk: Instant races only cover five of the thirteen styles. Class weapons, armor, hair, posture, and most lore prose are not flavor-locked. A build containing "synthetic" can still be relabeled Android. Promptfoo mock does not import app code. No live model was graded.
+- Recurrence Count: 1
+- Status: Active
+- Risk: Low — deterministic pools and existing canon anchors; no secret, no network on the instant path.

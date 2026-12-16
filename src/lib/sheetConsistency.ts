@@ -7,6 +7,7 @@
  * text derive a coherent body; validation flags contradictions and the
  * repair pass fixes them deterministically (no AI call, no randomness).
  */
+import { bmiForStrength, describeBuildForMass, formatGenreAge } from "./genreFlavor";
 import type { UiSheetData } from "./sheetMapper";
 
 export interface ConsistencyIssue { severity: "error" | "warning"; field: string; message: string; }
@@ -140,7 +141,25 @@ export function repairSheetConsistency(input: UiSheetData): RepairResult {
       set("stats.DEX", () => { dex.value = species.dexCap!; }, "mountain-scale mass caps dexterity");
     const age = parseInt(sheet.overview.age);
     if (species.minAge && ANCIENT.test(text) && (!Number.isFinite(age) || age < species.minAge))
-      set("overview.age", () => { sheet.overview.age = `${Math.max(species.minAge! * 3, 300)} years`; }, "ancient lore derives age in centuries");
+      set("overview.age", () => { sheet.overview.age = formatGenreAge(sheet.sheet_style, Math.max(species.minAge! * 3, 300)); }, "ancient lore derives age in the sheet genre's unit");
+  }
+
+  // Human-scale STR that outgrows a too-light listed weight. Giants and chassis
+  // masses are handled above; this pass only raises, and only for STR >= 16.
+  const strNow = stat(sheet, "STR")?.value ?? 10;
+  const heightNow = parseHeightFt(sheet.physical.height);
+  const weightNow = parseWeightLbs(sheet.physical.weight);
+  const giantMass = mountain || Boolean(species && species.defaultWeightLbs >= 1000);
+  if (!giantMass && heightNow !== null && heightNow >= 4.5 && heightNow <= 8 && strNow >= 16 && weightNow !== null) {
+    const inches = Math.round(heightNow * 12);
+    const target = Math.round((inches * inches * bmiForStrength(strNow)) / 703);
+    const floor = Math.round(target * 0.92);
+    if (weightNow < floor) {
+      set("physical.weight", () => { sheet.physical.weight = `${target} lbs`; }, `mass raised to ${target} lbs for STR ${strNow}`);
+      const nextBuild = describeBuildForMass(sheet.physical.build, strNow, target);
+      if (nextBuild !== sheet.physical.build)
+        set("physical.build", () => { sheet.physical.build = nextBuild; }, "build notes the mass required by strength");
+    }
   }
 
   // Derived coherence: HP scales with level + CON; level labels agree.

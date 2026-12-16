@@ -8,6 +8,13 @@
  */
 
 import { SheetPreset } from "../types";
+import {
+  bodyWeightBand,
+  describeBuildForMass,
+  genreFlavorFor,
+  weightLbsFromLabel,
+} from "./genreFlavor";
+import { canonicalizeSheetStyle } from "./themeMap";
 
 export interface GeneratedFedorovCharacter {
   characterName: string;
@@ -816,8 +823,14 @@ function buildName(raceDef: RaceDefinition): string {
   return `${pickCryptoRandom(raceDef.namePrefixes)}${pickCryptoRandom(raceDef.nameRoots)}${pickCryptoRandom(raceDef.nameSuffixes)} ${pickCryptoRandom(raceDef.titles)}`;
 }
 
+export interface InstantGenerationLock {
+  raceName?: string;
+  className?: string;
+}
+
 export function generateFedorovInstantCharacter(
-  existingPresets: SheetPreset[] = []
+  existingPresets: SheetPreset[] = [],
+  lock?: InstantGenerationLock,
 ): GeneratedFedorovCharacter {
   const last5 = getRecentHistory().slice(0, COLLISION_WINDOW);
   const reservedNames = new Set(
@@ -826,26 +839,50 @@ export function generateFedorovInstantCharacter(
       .filter(Boolean)
   );
 
-  let raceDef = RACE_DEFINITIONS[0];
-  let classDef = CLASS_DEFINITIONS[0];
+  const lockedRace = lock?.raceName
+    ? RACE_DEFINITIONS.find((race) => race.raceName === lock.raceName)
+    : undefined;
+  const lockedClass = lock?.className
+    ? CLASS_DEFINITIONS.find((entry) => entry.className === lock.className)
+    : undefined;
+  if (lock?.raceName && !lockedRace) {
+    throw new Error(`Unknown instant race lock: ${lock.raceName}`);
+  }
+  if (lock?.className && !lockedClass) {
+    throw new Error(`Unknown instant class lock: ${lock.className}`);
+  }
+
+  let raceDef = lockedRace ?? RACE_DEFINITIONS[0];
+  let classDef = lockedClass ?? CLASS_DEFINITIONS[0];
   let generatedName = "";
 
-  let attempts = 0;
-  while (attempts < 60) {
-    attempts += 1;
-    raceDef = pickCryptoRandom(RACE_DEFINITIONS);
-    classDef = pickCryptoRandom(CLASS_DEFINITIONS);
+  if (lockedRace || lockedClass) {
+    raceDef = lockedRace ?? pickCryptoRandom(RACE_DEFINITIONS);
+    classDef = lockedClass ?? pickCryptoRandom(CLASS_DEFINITIONS);
     generatedName = buildName(raceDef);
+    let guard = 0;
+    while (reservedNames.has(generatedName.toLowerCase()) && guard < 20) {
+      generatedName = buildName(raceDef);
+      guard += 1;
+    }
+  } else {
+    let attempts = 0;
+    while (attempts < 60) {
+      attempts += 1;
+      raceDef = pickCryptoRandom(RACE_DEFINITIONS);
+      classDef = pickCryptoRandom(CLASS_DEFINITIONS);
+      generatedName = buildName(raceDef);
 
-    const collision = last5.some(
-      (h) =>
-        h.name.toLowerCase() === generatedName.toLowerCase() ||
-        h.race.toLowerCase() === raceDef.raceName.toLowerCase() ||
-        h.charClass.toLowerCase() === classDef.className.toLowerCase()
-    ) || reservedNames.has(generatedName.toLowerCase());
+      const collision = last5.some(
+        (h) =>
+          h.name.toLowerCase() === generatedName.toLowerCase() ||
+          h.race.toLowerCase() === raceDef.raceName.toLowerCase() ||
+          h.charClass.toLowerCase() === classDef.className.toLowerCase()
+      ) || reservedNames.has(generatedName.toLowerCase());
 
-    if (!collision || attempts >= 50) {
-      break;
+      if (!collision || attempts >= 50) {
+        break;
+      }
     }
   }
 
@@ -869,11 +906,14 @@ export function generateFedorovInstantCharacter(
   const finalWis = clampStat(rawWis, raceDef.statModifiers.minWis, raceDef.statModifiers.maxWis);
   const finalCha = clampStat(rawCha, raceDef.statModifiers.minCha, raceDef.statModifiers.maxCha);
 
+  const sheetStyle = canonicalizeSheetStyle(raceDef.style);
+  const flavor = genreFlavorFor(sheetStyle);
   const primaryWeapon = pickCryptoRandom(classDef.weaponOptions);
   const armor = pickCryptoRandom(classDef.armorOptions);
-  const utility = pickCryptoRandom(classDef.utilityOptions);
-  const consumable = pickCryptoRandom(classDef.consumableOptions);
-  const relic = pickCryptoRandom(classDef.relicOptions);
+  const utility = pickCryptoRandom(flavor.utility);
+  const consumable = pickCryptoRandom(flavor.consumables);
+  const relic = pickCryptoRandom(flavor.relics);
+  const focus = pickCryptoRandom(flavor.foci);
   const inventoryCombined = `${primaryWeapon}, ${armor}, ${utility}, ${consumable}, ${relic}`;
 
   const generatedLevel = getCryptoRandomInt(3, 18);
@@ -885,11 +925,20 @@ export function generateFedorovInstantCharacter(
   const loreSeed = pickCryptoRandom(classDef.loreSeeds);
   const origin = pickCryptoRandom(raceDef.origins);
   const faction = pickCryptoRandom(raceDef.factions);
-  const build = pickCryptoRandom(raceDef.builds);
   const eyeColor = pickCryptoRandom(raceDef.eyeColors);
   const skinTone = pickCryptoRandom(raceDef.skinTones);
   const height = pickCryptoRandom(raceDef.heightRange);
-  const weight = pickCryptoRandom(raceDef.weightRange);
+  const raceMinLbs = weightLbsFromLabel(raceDef.weightRange[0]) ?? 100;
+  const raceMaxLbs = weightLbsFromLabel(raceDef.weightRange[1]) ?? raceMinLbs;
+  const weightBand = bodyWeightBand({
+    height,
+    strength: finalStr,
+    raceMinLbs,
+    raceMaxLbs,
+  });
+  const weightLbs = getCryptoRandomInt(weightBand.minLbs, weightBand.maxLbs);
+  const weight = `${weightLbs} lbs`;
+  const build = describeBuildForMass(pickCryptoRandom(raceDef.builds), finalStr, weightLbs);
 
   const fullLore = `${generatedName} is a ${raceDef.raceName} ${classDef.className} hailing from ${origin}. ${loreSeed} Sworn to ${faction}, their legend continues to echo across the realm.`;
 
@@ -900,7 +949,7 @@ export function generateFedorovInstantCharacter(
     characterLevel: String(generatedLevel),
     characterLore: fullLore,
     inventoryItems: inventoryCombined,
-    sheetStyle: raceDef.style,
+    sheetStyle,
     stats: [
       { key: "STR", label: "Strength", value: finalStr, desc: `${finalStr >= 16 ? "Formidable muscle and power" : "Standard strength"}` },
       { key: "DEX", label: "Dexterity", value: finalDex, desc: `${finalDex >= 16 ? "Cat-like reflexes and balance" : "Balanced agility"}` },
@@ -911,7 +960,7 @@ export function generateFedorovInstantCharacter(
     ],
     overview: {
       race: raceDef.raceName,
-      age: `${getCryptoRandomInt(22, 180)} winters`,
+      age: flavor.formatAge(getCryptoRandomInt(22, 180)),
       gender: pickCryptoRandom(["Non-binary (they/them)", "Female (she/her)", "Male (he/him)", "Androgynous Divine (they/it)"]),
       alignment: pickCryptoRandom(["Lawful Neutral", "Chaotic Good", "True Neutral", "Neutral Good", "Chaotic Neutral"]),
       classRole: `${classDef.className} Tier ${generatedLevel}`,
@@ -926,10 +975,10 @@ export function generateFedorovInstantCharacter(
       eyes: eyeColor,
       hair: pickCryptoRandom(["Raven black with silver streaks", "Wild woven platinum", "Braided copper cords", "Shaved with runic brands", "Floating shadow tendrils"]),
       skin: skinTone,
-      marks: pickCryptoRandom(["Runic constellation brands along forearms", "Tribal war tattoos", "Faint sub-dermal glowing circuits", "Ritual scars of passage"]),
-      scars: pickCryptoRandom(["Trophy claw scar across jawline", "Clean rapier puncture mark near heart", "Lightning arc mark from magical duel"]),
-      clothing: `${raceDef.style} tailored attire adorned with ${faction} insignia`,
-      voice: pickCryptoRandom(["Resonant, calm baritone with quiet authority", "Melodic, star-clear timbre", "Gravelly, battle-tested whisper", "Sharp, electric cadence"]),
+      marks: pickCryptoRandom(flavor.marks),
+      scars: pickCryptoRandom(flavor.scars),
+      clothing: `${pickCryptoRandom(flavor.clothing)}, marked with ${faction} insignia`,
+      voice: pickCryptoRandom(flavor.voice),
       posture: pickCryptoRandom(["Poised with predatory grace", "Upright, unyielding martial stance", "Relaxed street-smart slouch, ready to draw"])
     },
     lore: {
@@ -952,12 +1001,12 @@ export function generateFedorovInstantCharacter(
     magic: `${raceDef.style} harmonic resonance`,
     equipment: {
       primaryWeapon,
-      secondaryFocus: pickCryptoRandom(["Engraved Focus Charm", "Buckler Shield", "Tether Wire", "Warding Bell"]),
+      secondaryFocus: focus,
       armor,
       utilityTools: utility,
       consumables: consumable,
       relics: relic,
-      currency: `${getCryptoRandomInt(45, 650)} Imperial Gold Crowns`,
+      currency: flavor.formatCurrency(getCryptoRandomInt(45, 650)),
       weapons: primaryWeapon,
       items: inventoryCombined
     },
@@ -999,7 +1048,7 @@ export function generateFedorovInstantCharacter(
       flaws: "Hesitant to trust new authority figures; carries burdens in silence.",
       fears: "A realm consumed by creeping dark with no heroes left to stand.",
       mannerisms: "Subtly tests the weight of weapons when entering a room.",
-      speech: "Concise, articulate, rich in metaphors of the wilderness and sky."
+      speech: pickCryptoRandom(flavor.speech)
     },
     relationships: {
       allies: `${faction}, Veteran Vanguard Companions, The Circle of Keepers`,
