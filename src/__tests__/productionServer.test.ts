@@ -2,9 +2,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import express from "express";
 import fs from "fs";
 import type { AddressInfo } from "net";
+import http from "http";
 import os from "os";
 import path from "path";
-import { attachProductionFrontend, resolveListenPort } from "../lib/productionServer";
+import { attachProductionFrontend, redirectWwwToApex, resolveListenPort } from "../lib/productionServer";
 
 describe("resolveListenPort", () => {
   it("defaults to 3000 when Cloud Run does not set PORT", () => {
@@ -83,6 +84,38 @@ describe("attachProductionFrontend", () => {
       await new Promise<void>((resolve, reject) => {
         server.close((err) => (err ? reject(err) : resolve()));
       });
+    }
+  });
+});
+
+describe("redirectWwwToApex", () => {
+  function get(port: number, host: string, pathName: string): Promise<{ status: number; location?: string }> {
+    return new Promise((resolve, reject) => {
+      const req = http.request({ host: "127.0.0.1", port, path: pathName, headers: { host } }, (res) => {
+        res.resume();
+        resolve({ status: res.statusCode ?? 0, location: res.headers.location });
+      });
+      req.on("error", reject);
+      req.end();
+    });
+  }
+
+  it("301s www to apex preserving path and query, passes other hosts through", async () => {
+    const app = express();
+    app.use(redirectWwwToApex);
+    app.get("*", (_req, res) => { res.status(200).send("ok"); });
+    const server = app.listen(0);
+    const port = (server.address() as AddressInfo).port;
+    try {
+      const www = await get(port, "www.worldvisionsummons.pro", "/codex?x=1");
+      expect(www.status).toBe(301);
+      expect(www.location).toBe("https://worldvisionsummons.pro/codex?x=1");
+
+      for (const host of ["worldvisionsummons.pro", "localhost", "worldvision-summons-mxdkpqfona-uc.a.run.app"]) {
+        expect((await get(port, host, "/")).status).toBe(200);
+      }
+    } finally {
+      await new Promise<void>((resolve, reject) => { server.close((err) => (err ? reject(err) : resolve())); });
     }
   });
 });
