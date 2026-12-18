@@ -48,7 +48,7 @@ export default function DiceTray({ sheet, open, onToggle, c, fonts }: DiceTrayPr
   if (!open) return null;
 
   return (
-    <div className="fixed bottom-5 right-5 z-40 no-print" style={{ fontFamily: fonts.body }}>
+    <div className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] sm:bottom-5 right-5 z-40 no-print" style={{ fontFamily: fonts.body }}>
       <div
         className="w-[min(100vw-2.5rem,22rem)] rounded-2xl border shadow-2xl overflow-hidden"
         style={{

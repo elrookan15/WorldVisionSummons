@@ -1525,7 +1525,8 @@ export default function App() {
       <header className="sticky top-0 z-30 backdrop-blur-xl border-b" style={{ backgroundColor: `${c.bg}F2`, borderColor: c.border }}>
         <div className="max-w-[1600px] mx-auto px-2.5 sm:px-5 md:px-10 min-h-[52px] py-2 flex items-center gap-1.5 sm:gap-2.5">
           <a
-            href="#brand-hero"
+            href="#/summon"
+            onClick={(e) => { e.preventDefault(); navigate({ tab: "summon", section: route.section }); }}
             className="shrink-0 rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
             style={{ outlineColor: c.accent }}
             title="WorldVision Summons"
@@ -1729,7 +1730,7 @@ export default function App() {
         </div>
       </header>
 
-      <div id="brand-hero" className="w-full">
+      <div id="brand-hero" className={`w-full ${route.tab === "summon" ? "" : "hidden"}`}>
         <BrandHeroBanner bg={c.bg} accent={c.accent} clash={c.clash} />
       </div>
 
@@ -3121,7 +3122,7 @@ export default function App() {
         </div> ); })()}
 
       {/* Mobile bottom tab bar */}
-      <nav className="no-print sm:hidden fixed bottom-0 inset-x-0 z-30 border-t backdrop-blur-xl" style={{ backgroundColor: `${c.bg}F5`, borderColor: c.border }} aria-label="Primary mobile">
+      <nav className="no-print sm:hidden fixed bottom-0 inset-x-0 z-30 border-t backdrop-blur-xl pb-[env(safe-area-inset-bottom)]" style={{ backgroundColor: `${c.bg}F5`, borderColor: c.border }} aria-label="Primary mobile">
         <div role="tablist" aria-label="WorldVision sections" className="flex">
           {APP_TABS.map((t) => {
             const selected = route.tab === t.id;
@@ -3132,7 +3133,7 @@ export default function App() {
       </nav>
 
       {/* Footer */}
-      <footer className="pt-10 pb-12 border-t text-center" style={{ borderColor: c.border, color: c.muted2 }}>
+      <footer className="pt-10 pb-24 sm:pb-12 border-t text-center" style={{ borderColor: c.border, color: c.muted2 }}>
         <img
           src="/brand/worldvision-summons-logo-256.webp"
           alt=""
