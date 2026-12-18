@@ -15,6 +15,8 @@ import { requireGeminiBudget } from "./src/lib/apiRateLimit";
 import { publicProviderError } from "./src/lib/publicError";
 import { writeCodexSnapshot } from "./src/lib/codexSnapshotStore";
 import { autofillCategoryById, buildCategoryAutofillPrompt, generateCategoryFallback, type AutofillContext } from "./src/lib/categoryAutofill";
+import { buildSectionEnhancePrompt, enhanceSectionById, proceduralSectionEnhance, sanitizeSectionSlice, sectionSlice, ENHANCE_INSTRUCTION_MAX } from "./src/lib/sectionEnhance";
+import { detailLevelGuidance, normalizeDetailLevel } from "./src/lib/detailLevel";
 import {
   attachProductionFrontend,
   registerGracefulShutdown,
@@ -242,10 +244,41 @@ app.post("/api/autofill-category", ...geminiProxyGate, async (req, res) => {
   }
 });
 
+
+// Per-section Enhance: Bibori rewrites one sheet section from a user
+// instruction. Client previews and applies/discards; server never writes.
+app.post("/api/enhance-section", ...geminiProxyGate, async (req, res) => {
+  const section = enhanceSectionById(req.body?.sectionId);
+  const instruction = typeof req.body?.instruction === "string" ? req.body.instruction.trim().slice(0, ENHANCE_INSTRUCTION_MAX) : "";
+  const sheet = req.body?.sheet;
+  if (!section || !instruction || !sheet || typeof sheet !== "object") {
+    return res.status(400).json({ error: "sectionId, instruction, and sheet are required" });
+  }
+  const current = sectionSlice(sheet, section.id);
+  const fallback = () => proceduralSectionEnhance(section.id, instruction, sheet);
+  const ai = getAiClient();
+  if (!ai) return res.json({ section: section.id, value: fallback(), source: "procedural" });
+  try {
+    const response = await ai.models.generateContent({
+      model: "models/gemini-3.5-flash",
+      contents: buildSectionEnhancePrompt({ sectionId: section.id, instruction, sheet }),
+      config: { temperature: 0.85, systemInstruction: archChronologerSheetSystemInstruction(sheet.sheet_style || "Gothic Dark Fantasy") },
+    });
+    const parsed = parseJsonPayload(response.text || "");
+    const clean = parsed ? sanitizeSectionSlice(section.id, parsed, current) : null;
+    if (!clean) throw new Error("Enhance response did not match section shape");
+    return res.json({ section: section.id, value: clean, source: "gemini" });
+  } catch (error) {
+    console.error("Section enhance error:", publicProviderError(error));
+    return res.json({ section: section.id, value: fallback(), source: "procedural-fallback" });
+  }
+});
+
 // API endpoint to generate character sheet
 app.post("/api/generate-sheet", ...geminiProxyGate, async (req, res) => {
   try {
-    const { character_name, character_class, character_lore, inventory_items, sheet_style, character_level, high_thinking } = req.body;
+    const { character_name, character_class, character_lore, inventory_items, sheet_style, character_level, high_thinking, detail_level } = req.body;
+    const detailLevel = normalizeDetailLevel(detail_level);
     const style = sheet_style || "Gothic Dark Fantasy";
 
     const ai = getAiClient();
@@ -266,6 +299,7 @@ Generate a complete RPG character sheet JSON payload based on these parameters:
 - Character Lore: ${character_lore || "(Inquire/Infer 2-3 sentences)"}
 - Inventory Items: ${suppliedInventory || "(Inquire/Infer 8-12 items)"}
 - Sheet Style: ${style}
+${detailLevelGuidance(detailLevel)}
 - Character Level / Tier: ${character_level || "5 (Standard)"}
 
 Identity and inventory fidelity rules:

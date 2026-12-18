@@ -15,6 +15,7 @@ export interface SavedDraft {
   savedAt?: string;
   runState?: string;
   currentStep?: number;
+  detailLevel?: string;
 }
 
 export function createBlankSheetData(): UiSheetData {
