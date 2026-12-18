@@ -17,6 +17,7 @@ import { writeCodexSnapshot } from "./src/lib/codexSnapshotStore";
 import { autofillCategoryById, buildCategoryAutofillPrompt, generateCategoryFallback, type AutofillContext } from "./src/lib/categoryAutofill";
 import {
   attachProductionFrontend,
+  redirectWwwToApex,
   registerGracefulShutdown,
   resolveListenPort,
 } from "./src/lib/productionServer";
@@ -37,6 +38,8 @@ const app = express();
 app.set("trust proxy", 1);
 
 app.disable("x-powered-by");
+// Apex canonical: www 301s to worldvisionsummons.pro before anything else.
+app.use(redirectWwwToApex);
 // OWASP A02 misconfiguration hardening: baseline security headers.
 app.use((_req, res, next) => {
   res.setHeader("X-Content-Type-Options", "nosniff");

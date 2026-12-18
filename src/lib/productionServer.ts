@@ -1,4 +1,22 @@
-import express, { type Express } from "express";
+import express, { type Express, type NextFunction, type Request, type Response } from "express";
+
+export const CANONICAL_HOST = "worldvisionsummons.pro";
+const WWW_HOST = `www.${CANONICAL_HOST}`;
+
+/**
+ * Apex is canonical. Both apex and www map to this Cloud Run service, so
+ * without this both serve duplicate 200s and Google must guess. Only the
+ * exact www host redirects; localhost, Cloud Run URLs, and health checks
+ * pass through untouched. Path and query are preserved.
+ */
+export function redirectWwwToApex(req: Request, res: Response, next: NextFunction): void {
+  const host = (req.headers.host ?? "").split(":")[0].toLowerCase();
+  if (host !== WWW_HOST) {
+    next();
+    return;
+  }
+  res.redirect(301, `https://${CANONICAL_HOST}${req.originalUrl}`);
+}
 import type { Server } from "http";
 import path from "path";
 
