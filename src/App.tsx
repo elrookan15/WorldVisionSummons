@@ -25,6 +25,9 @@ import { compilePortraitPrompt } from "./lib/prompts/generators";
 import { withWvsApiHeaders } from "./lib/apiClientHeaders";
 import { generateFedorovInstantCharacter } from "./lib/fedorovInstantGenerator";
 import { buildQuickPresetSheet } from "./lib/quickPreset";
+import { EXAMPLE_CHARACTER } from "./lib/exampleCharacter";
+import { DETAIL_LEVELS, normalizeDetailLevel, trimForDetailLevel, type DetailLevel } from "./lib/detailLevel";
+import { applySectionSlice, ENHANCE_INSTRUCTION_MAX, type EnhanceSectionId } from "./lib/sectionEnhance";
 import { buildProposalSheet } from "./lib/proposalSheet";
 import { repairSheetConsistency } from "./lib/sheetConsistency";
 import {
@@ -703,6 +706,7 @@ export default function App() {
   const [characterLore, setCharacterLore] = useState(initialDraft?.characterLore ?? "");
   const [inventoryItems, setInventoryItems] = useState(initialDraft?.inventoryItems ?? "");
   const [sheetStyle, setSheetStyle] = useState(initialDraft?.sheetStyle ?? "Gothic Dark Fantasy");
+  const [detailLevel, setDetailLevel] = useState<DetailLevel>(() => normalizeDetailLevel(initialDraft?.detailLevel));
   const [presetStyleFilter, setPresetStyleFilter] = useState("All");
   const [presetCategoryFilter, setPresetCategoryFilter] = useState("All");
   const [presetSearchQuery, setPresetSearchQuery] = useState("");
@@ -1009,6 +1013,7 @@ export default function App() {
         characterLore,
         inventoryItems,
         sheetStyle,
+        detailLevel,
         activePresetName,
         sheetData,
         imageUrl,
@@ -1030,6 +1035,7 @@ export default function App() {
     characterLore,
     inventoryItems,
     sheetStyle,
+    detailLevel,
     activePresetName,
     sheetData,
     imageUrl,
@@ -1163,6 +1169,17 @@ export default function App() {
     setShowImageEditor(false);
   };
 
+  const handleLoadExample = () => {
+    if (draftHasContent({ characterName, characterClass, characterLore, inventoryItems, sheetData, activePresetName })) {
+      const ok = window.confirm("Load the example character? This replaces your current sheet. Your Codex entries are untouched.");
+      if (!ok) return;
+    }
+    applyPreset(EXAMPLE_CHARACTER);
+    setActivePresetName(EXAMPLE_CHARACTER.name);
+    setSheetsStatusMsg("Example character loaded: Mara Voss. Edit anything, or Start Blank to build your own.");
+    navigate({ tab: "sheet", section: "identity" });
+  };
+
   const handleApplyProposal = (proposal: {
     name: string;
     classRole: string;
@@ -1233,7 +1250,9 @@ export default function App() {
       sheet_style: style,
       overview: generated.overview,
       physical: generated.physical,
-      lore: generated.lore,
+      lore: detailLevel === "low"
+        ? Object.fromEntries(Object.entries(generated.lore).map(([k, v]) => [k, trimForDetailLevel(v, detailLevel)])) as typeof generated.lore
+        : generated.lore,
       abilities: generated.abilities,
       weaknesses: generated.weaknesses,
       skills: generated.skills,
@@ -1301,7 +1320,8 @@ export default function App() {
           character_level: characterLevel,
           character_lore: characterLore,
           inventory_items: inventoryItems,
-          sheet_style: canonicalizeSheetStyle(sheetStyle)
+          sheet_style: canonicalizeSheetStyle(sheetStyle),
+          detail_level: detailLevel
         })
       });
       if (!res.ok) {
@@ -2217,6 +2237,29 @@ export default function App() {
             </div>
           </div>
 
+          <div className="no-print mt-4 flex flex-col sm:flex-row gap-3 sm:items-center">
+            <div className="flex items-center gap-2" role="radiogroup" aria-label="Detail level">
+              <span className="mono text-[10px] uppercase font-semibold" style={{ color: c.muted }}>Detail</span>
+              {DETAIL_LEVELS.map((d) => (
+                <button key={d.id} type="button" role="radio" aria-checked={detailLevel === d.id}
+                  onClick={() => setDetailLevel(d.id)} title={d.hint}
+                  className="mono text-[11px] px-3 py-1.5 rounded-full border font-bold transition hover:opacity-80"
+                  style={detailLevel === d.id
+                    ? { backgroundColor: c.accent, color: c.accentText, borderColor: c.borderStrong }
+                    : { backgroundColor: c.bg2, color: c.muted, borderColor: c.border }}>
+                  {d.label}
+                </button>
+              ))}
+              <span className="mono text-[10px] hidden md:inline" style={{ color: c.muted2 }}>{DETAIL_LEVELS.find((d) => d.id === detailLevel)?.hint}</span>
+            </div>
+            <button type="button" onClick={handleLoadExample}
+              className="sm:ml-auto mono text-[11px] px-4 py-2 rounded-full border font-bold transition hover:opacity-80"
+              style={{ backgroundColor: c.bg2, color: c.accent, borderColor: c.borderStrong }}
+              title="Load a complete example character instantly, no AI call">
+              Load example character
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={() => openPortraitStudio("style")}
@@ -2364,6 +2407,7 @@ export default function App() {
           {/* Overview */}
           <section ref={(el) => { sectionRefs.current.overview = el; }} id="overview" className={`sheet-page sheet-page--overview scroll-mt-[88px] tab-panel ${(route.tab === "sheet" && route.section === "overview") ? "" : "hidden"}`}>
             <SectionHeader k="01" title="Identity Dossier" subtitle="Lineage, allegiance, and public face" c={c} currentTheme={currentTheme} />
+            <SectionEnhance sectionId="identity" sheetData={sheetData} c={c} onApply={(slice) => setSheetData((prev) => applySectionSlice(prev, "identity", slice))} />
             <div className="overview-mosaic">
               {Object.entries({
                 race: "Race / Lineage",
@@ -2403,6 +2447,7 @@ export default function App() {
           {/* Physical */}
           <section ref={(el) => { sectionRefs.current.physical = el; }} id="physical" className={`sheet-page sheet-page--physical scroll-mt-[88px] tab-panel ${(route.tab === "sheet" && route.section === "physical") || route.tab === "portrait" ? "" : "hidden"}`}>
             <SectionHeader k="02" title="The Figure" subtitle="Cinematic silhouette — the sheet exists to frame this body" c={c} currentTheme={currentTheme} />
+            <SectionEnhance sectionId="figure" sheetData={sheetData} c={c} onApply={(slice) => setSheetData((prev) => applySectionSlice(prev, "figure", slice))} />
             <div className="hero-spread">
               <div className="portrait-stage space-y-3">
                 <div className="flex items-center justify-between gap-2 px-1">
@@ -2609,6 +2654,7 @@ export default function App() {
           {/* Lore */}
           <section ref={(el) => { sectionRefs.current.lore = el; }} id="lore" className={`sheet-page sheet-page--lore scroll-mt-[88px] tab-panel ${(route.tab === "sheet" && route.section === "lore") ? "" : "hidden"}`}>
             <SectionHeader k="03" title="Lore & Backstory" subtitle="A manuscript of origin, conflict, and oath" c={c} currentTheme={currentTheme} />
+            <SectionEnhance sectionId="lore" sheetData={sheetData} c={c} onApply={(slice) => setSheetData((prev) => applySectionSlice(prev, "lore", slice))} />
             <div className="lore-manuscript">
               <div className="lore-backstory sheet-card border" style={{ backgroundColor: c.card2, borderColor: c.borderStrong, color: c.text, boxShadow: `0 24px 70px ${c.shadow}` }}>
                 <p className="lore-kicker mono text-[10px] tracking-[0.28em] uppercase mb-4" style={{ color: c.clash }}>Folio I · Recorded history</p>
@@ -2639,6 +2685,7 @@ export default function App() {
           {/* Abilities */}
           <section ref={(el) => { sectionRefs.current.abilities = el; }} id="abilities" className={`sheet-page sheet-page--abilities scroll-mt-[88px] tab-panel ${(route.tab === "sheet" && route.section === "abilities") ? "" : "hidden"}`}>
             <SectionHeader k="04" title="Abilities & Skills" subtitle="Spell cards, proficiencies, and system mechanics" c={c} currentTheme={currentTheme} />
+            <SectionEnhance sectionId="abilities" sheetData={sheetData} c={c} onApply={(slice) => setSheetData((prev) => applySectionSlice(prev, "abilities", slice))} />
             <div className="ability-layout">
               <div className="ability-stack">
                 {sheetData.abilities.map((ability, idx) => (
@@ -2758,6 +2805,7 @@ export default function App() {
           {/* Equipment */}
           <section ref={(el) => { sectionRefs.current.equipment = el; }} id="equipment" className={`sheet-page sheet-page--equipment scroll-mt-[88px] tab-panel ${(route.tab === "sheet" && route.section === "equipment") ? "" : "hidden"}`}>
             <SectionHeader k="05" title="Equipment & Inventory Architecture" subtitle="Loadout slots — weapons, foci, armor, kits, and relics" c={c} currentTheme={currentTheme} />
+            <SectionEnhance sectionId="equipment" sheetData={sheetData} c={c} onApply={(slice) => setSheetData((prev) => applySectionSlice(prev, "equipment", slice))} />
             <div className="gear-grid">
               {([
                 { k: "primaryWeapon", label: "Primary Weapons & Catalysts", icon: Sword, desc: "Main offensive arms, staves, or focus implements" },
@@ -2798,6 +2846,7 @@ export default function App() {
           {/* Personality */}
           <section ref={(el) => { sectionRefs.current.personality = el; }} id="personality" className={`sheet-page sheet-page--personality scroll-mt-[88px] tab-panel ${(route.tab === "sheet" && route.section === "personality") ? "" : "hidden"}`}>
             <SectionHeader k="06" title="Personality & Psychology" subtitle="Sealed DNA traits, ideals, flaws, and mannerisms" c={c} currentTheme={currentTheme} />
+            <SectionEnhance sectionId="personality" sheetData={sheetData} c={c} onApply={(slice) => setSheetData((prev) => applySectionSlice(prev, "personality", slice))} />
 
             <div className="dna-banner sheet-card border p-5 mb-2" style={{ backgroundColor: c.card2, borderColor: c.border }}>
               <div className="mono text-[11px] tracking-[0.18em] uppercase font-bold flex items-center justify-between" style={{ color: c.accent }}>
@@ -2868,6 +2917,7 @@ export default function App() {
           {/* Relationships */}
           <section ref={(el) => { sectionRefs.current.relationships = el; }} id="relationships" className={`sheet-page sheet-page--relationships scroll-mt-[88px] tab-panel ${(route.tab === "sheet" && route.section === "relationships") ? "" : "hidden"}`}>
             <SectionHeader k="07" title="Relationships & Bonds" subtitle="Case files for allies, rivals, mentors, and kin" c={c} currentTheme={currentTheme} />
+            <SectionEnhance sectionId="bonds" sheetData={sheetData} c={c} onApply={(slice) => setSheetData((prev) => applySectionSlice(prev, "bonds", slice))} />
             <div className="bond-grid">
               {[
                 { k: "allies", label: "Allies & Companions", tab: "ALLY" },
@@ -2894,6 +2944,7 @@ export default function App() {
           {/* Stats */}
           <section ref={(el) => { sectionRefs.current.stats = el; }} id="stats" className={`sheet-page sheet-page--stats scroll-mt-[88px] tab-panel ${(route.tab === "sheet" && route.section === "stats") ? "" : "hidden"}`}>
             <SectionHeader k="08" title="Stats & Attributes" subtitle="Combat HUD, core attributes, and class resources" c={c} currentTheme={currentTheme} />
+            <SectionEnhance sectionId="stats" sheetData={sheetData} c={c} onApply={(slice) => setSheetData((prev) => applySectionSlice(prev, "stats", slice))} />
             <div className="stat-hud">
 
             {/* Derived Combat Matrix */}
@@ -3310,6 +3361,89 @@ function TextAreaField({ label, value, onChange, rows, c, categoryId, getContext
         className="w-full text-[15px] leading-[1.6] placeholder:opacity-30 resize-none bg-transparent border rounded-lg p-3"
         style={{ borderColor: c.border, color: c.text }}
       />
+    </div>
+  );
+}
+
+function SectionEnhance({ sectionId, sheetData, c, onApply }: {
+  sectionId: EnhanceSectionId; sheetData: UiSheetData; c: any;
+  onApply: (slice: Record<string, unknown>) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [instruction, setInstruction] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [preview, setPreview] = useState<Record<string, unknown> | null>(null);
+  const [source, setSource] = useState<string>("");
+  const run = async () => {
+    if (!instruction.trim()) return;
+    setLoading(true); setError(null); setPreview(null);
+    try {
+      const res = await fetch("/api/enhance-section", {
+        method: "POST",
+        headers: withWvsApiHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ sectionId, instruction: instruction.trim(), sheet: sheetData }),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !body?.value) throw new Error(body?.error || `Enhance failed (HTTP ${res.status})`);
+      setPreview(body.value); setSource(body.source || "");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Enhance failed. This section was left unchanged.");
+    } finally { setLoading(false); }
+  };
+  const previewText = preview
+    ? Object.entries(preview).flatMap(([k, v]) =>
+        v && typeof v === "object" && !Array.isArray(v)
+          ? Object.entries(v as Record<string, unknown>).map(([fk, fv]) => `${fk}: ${Array.isArray(fv) ? fv.join("; ") : String(fv)}`)
+          : [`${k}: ${Array.isArray(v) ? v.map((i) => typeof i === "object" ? Object.values(i as object).join(" — ") : String(i)).join("; ") : String(v)}`]
+      ).join("\n")
+    : "";
+  return (
+    <div className="no-print mt-2 mb-4">
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open}
+        className="mono text-[10px] px-3 py-1 rounded-full border font-bold transition hover:opacity-80"
+        style={{ borderColor: c.borderStrong, color: c.accent, backgroundColor: c.bg2 }}
+        title="Bibori rewrites only this section from your instruction. You preview before anything changes.">
+        ✦ Enhance this section
+      </button>
+      {open && (
+        <div className="mt-2 rounded-xl border p-3" style={{ backgroundColor: c.bg2, borderColor: c.border }}>
+          <label className="block mono text-[10px] uppercase font-semibold mb-1.5" style={{ color: c.muted }}>
+            Tell Bibori how to enhance this section
+          </label>
+          <textarea value={instruction} maxLength={ENHANCE_INSTRUCTION_MAX}
+            onChange={(e) => setInstruction(e.target.value)} rows={2}
+            placeholder="e.g. Make it darker and tie it to the broken compass…"
+            className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none resize-none"
+            style={{ backgroundColor: c.bg, borderColor: c.border, color: c.text }} />
+          <div className="flex items-center gap-2 mt-2">
+            <button type="button" onClick={run} disabled={loading || !instruction.trim()}
+              className="mono text-[11px] px-4 py-1.5 rounded-full font-bold transition hover:opacity-90 disabled:opacity-50"
+              style={{ backgroundColor: c.accent, color: c.accentText }}>
+              {loading ? "Bibori is writing…" : "Preview enhancement"}
+            </button>
+            <span className="mono text-[9px]" style={{ color: c.muted2 }}>{instruction.length}/{ENHANCE_INSTRUCTION_MAX}</span>
+          </div>
+          {error && <p role="alert" className="mono text-[10px] mt-2" style={{ color: "#f87171" }}>{error} This section was left unchanged.</p>}
+          {preview && (
+            <div className="mt-3">
+              <div className="mono text-[10px] uppercase font-semibold mb-1.5" style={{ color: c.muted }}>
+                Preview{source.startsWith("procedural") ? " (offline draft, Gemini unavailable)" : ""} — nothing applied yet
+              </div>
+              <pre className="whitespace-pre-wrap text-[13px] leading-relaxed border rounded-lg p-3 max-h-72 overflow-auto"
+                style={{ backgroundColor: c.bg, borderColor: c.border, color: c.text }}>{previewText}</pre>
+              <div className="flex gap-2 mt-2">
+                <button type="button" onClick={() => { onApply(preview); setPreview(null); setOpen(false); }}
+                  className="mono text-[11px] px-4 py-1.5 rounded-full font-bold transition hover:opacity-90"
+                  style={{ backgroundColor: c.accent, color: c.accentText }}>Apply to this section</button>
+                <button type="button" onClick={() => setPreview(null)}
+                  className="mono text-[11px] px-4 py-1.5 rounded-full border font-bold transition hover:opacity-80"
+                  style={{ borderColor: c.border, color: c.muted, backgroundColor: c.bg }}>Discard</button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
