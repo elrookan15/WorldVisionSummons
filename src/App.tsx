@@ -19,6 +19,7 @@ import GeminiChatModal from "./components/GeminiChatModal";
 import { nanoBananaProvider } from "./lib/providers/NanoBananaProvider";
 import { googleSignIn, initAuth, logout } from "./lib/workspaceAuth";
 import { BrandHeroBanner } from "./components/BrandHeroBanner";
+import { APP_TABS, adjacentRoutes, formatTabHash, parseTabHash, routeLabel, type AppTab, type TabRoute } from "./lib/tabs";
 import { exportCharacterToGoogleSheet, importCharacterFromGoogleSheet } from "./lib/sheetsService";
 import { compilePortraitPrompt } from "./lib/prompts/generators";
 import { withWvsApiHeaders } from "./lib/apiClientHeaders";
@@ -680,7 +681,20 @@ export default function App() {
   const currentTheme = THEMES.find(t => t.id === themeId) || THEMES[0];
   const c = currentTheme.tokens;
 
-  const [activeTab, setActiveTab] = useState("overview");
+  const [route, setRoute] = useState<TabRoute>(() => parseTabHash(typeof window !== "undefined" ? window.location.hash : ""));
+  const activeTab = route.section;
+  const navigate = (next: TabRoute) => {
+    setRoute(next);
+    const hash = formatTabHash(next);
+    if (window.location.hash !== hash) window.history.pushState(null, "", hash);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  useEffect(() => {
+    const onHash = () => setRoute(parseTabHash(window.location.hash));
+    window.addEventListener("hashchange", onHash);
+    window.addEventListener("popstate", onHash);
+    return () => { window.removeEventListener("hashchange", onHash); window.removeEventListener("popstate", onHash); };
+  }, []);
 
   // Input states for AI generation / Summon — restored from local draft when present
   const [characterName, setCharacterName] = useState(initialDraft?.characterName ?? "");
@@ -1059,27 +1073,8 @@ export default function App() {
 
   const sectionRefs = useRef<Record<string, HTMLElement | null>>({});
 
-  useEffect(() => {
-    let obs = new IntersectionObserver((entries) => {
-      entries.forEach((entry) => {
-        if (entry.isIntersecting) {
-          setActiveTab(entry.target.id);
-        }
-      });
-    }, { rootMargin: "-40% 0px -50% 0px" });
 
-    Object.keys(sectionRefs.current).forEach((key) => {
-      let el = sectionRefs.current[key];
-      if (el) obs.observe(el);
-    });
-
-    return () => obs.disconnect();
-  }, []);
-
-  const scrollToSection = (id: string) => {
-    setActiveTab(id);
-    sectionRefs.current[id]?.scrollIntoView({ behavior: "smooth", block: "start" });
-  };
+  const scrollToSection = (id: string) => navigate({ tab: "sheet", section: id });
 
   const updateField = (path: string, val: any) => {
     setSheetData((prev) => {
@@ -1507,7 +1502,7 @@ export default function App() {
         input:focus, textarea:focus { outline: none; border-color: ${c.clash}; box-shadow: 0 0 0 1px ${c.clash}55; }
         .no-scrollbar::-webkit-scrollbar { display: none; }
         .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
-        @media print { .no-print { display: none !important; } }
+        @media print { .no-print { display: none !important; } .sheet-app .tab-panel { display: block !important; } }
         .texture-obsidian { background-image: linear-gradient(30deg, transparent 48%, ${c.border} 49%, ${c.border} 51%, transparent 52%), linear-gradient(-30deg, transparent 48%, ${c.border} 49%, ${c.border} 51%, transparent 52%); background-size: 80px 80px; opacity: 0.18; }
         .texture-arcane { background-image: radial-gradient(ellipse at 30% 20%, rgba(217,197,160,0.12), transparent 60%); }
         .texture-neon { background-image: linear-gradient(${c.border} 1px, transparent 1px); background-size: 100% 48px; opacity: 0.28; }
@@ -1530,7 +1525,8 @@ export default function App() {
       <header className="sticky top-0 z-30 backdrop-blur-xl border-b" style={{ backgroundColor: `${c.bg}F2`, borderColor: c.border }}>
         <div className="max-w-[1600px] mx-auto px-2.5 sm:px-5 md:px-10 min-h-[52px] py-2 flex items-center gap-1.5 sm:gap-2.5">
           <a
-            href="#brand-hero"
+            href="#/summon"
+            onClick={(e) => { e.preventDefault(); navigate({ tab: "summon", section: route.section }); }}
             className="shrink-0 rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
             style={{ outlineColor: c.accent }}
             title="WorldVision Summons"
@@ -1734,9 +1730,35 @@ export default function App() {
         </div>
       </header>
 
-      <div id="brand-hero" className="w-full">
+      <div id="brand-hero" className={`w-full ${route.tab === "summon" ? "" : "hidden"}`}>
         <BrandHeroBanner bg={c.bg} accent={c.accent} clash={c.clash} />
       </div>
+
+      {/* Primary tabs — one job per tab instead of one long scroll */}
+      <nav className="no-print sticky top-[52px] z-20 backdrop-blur-xl border-b hidden sm:block" style={{ backgroundColor: `${c.bg}F2`, borderColor: c.border }} aria-label="Primary">
+        <div role="tablist" aria-label="WorldVision sections" className="max-w-[1600px] mx-auto px-5 md:px-10 flex gap-2 py-2.5"
+          onKeyDown={(e) => {
+            if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+            const idx = APP_TABS.findIndex((t) => t.id === route.tab);
+            const next = APP_TABS[(idx + (e.key === "ArrowRight" ? 1 : APP_TABS.length - 1)) % APP_TABS.length];
+            navigate({ tab: next.id, section: route.section });
+            document.getElementById(`tab-${next.id}`)?.focus();
+          }}>
+          {APP_TABS.map((t) => {
+            const selected = route.tab === t.id;
+            const filled = t.id === "summon" ? Boolean(characterName.trim()) : t.id === "portrait" ? Boolean(imageUrl) : t.id === "sheet" ? Boolean(sheetData.name?.trim()) : t.id === "codex" ? codexEntries.length > 0 : false;
+            return (
+              <button key={t.id} id={`tab-${t.id}`} role="tab" aria-selected={selected} tabIndex={selected ? 0 : -1} type="button"
+                onClick={() => navigate({ tab: t.id, section: route.section })}
+                className="flex items-center gap-2 px-4 h-10 rounded-full border text-sm transition cursor-pointer"
+                style={{ backgroundColor: selected ? c.text : c.card, color: selected ? c.bg : c.muted, borderColor: selected ? c.text : c.border, fontWeight: selected ? 700 : 400 }}>
+                {t.label}
+                {filled && <span aria-label="has content" className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: c.clash }} />}
+              </button>
+            );
+          })}
+        </div>
+      </nav>
 
       {/* Sheets Status Banner */}
       {sheetsStatusMsg && (
@@ -1785,6 +1807,7 @@ export default function App() {
         </div>
       )}
 
+      <div className={`tab-panel ${route.tab === "summon" ? "" : "hidden"}`} role="tabpanel" aria-label="Summon">
       {/* Theme Bar */}
       <div className="max-w-[1600px] mx-auto px-5 md:px-10 pt-6">
         <div className="rounded-[20px] border p-4 md:p-5" style={{ backgroundColor: c.card, borderColor: c.border, boxShadow: `0 12px 40px ${c.shadow}` }}>
@@ -2211,7 +2234,10 @@ export default function App() {
         </div>
       </div>
 
-      {/* Main Dossier Header */}
+      </div>
+
+      {/* Main Dossier Header — Portrait tab */}
+      <div className={`tab-panel ${route.tab === "portrait" ? "" : "hidden"}`} role="tabpanel" aria-label="Portrait">
       <div className="max-w-[1600px] mx-auto px-5 md:px-10 pt-8 pb-8">
         <div className="flex flex-col lg:flex-row gap-6 lg:gap-10 items-end border-b pb-10" style={{ borderColor: c.border }}>
           <div className="hero-cameo no-print">
@@ -2288,11 +2314,13 @@ export default function App() {
         </div>
       </div>
 
-      {/* Main Content Workspace with Sticky Sidebar Nav */}
-      <div className="max-w-[1600px] mx-auto px-5 md:px-10 grid grid-cols-1 lg:grid-cols-[200px_minmax(0,1fr)] gap-6 lg:gap-10 pb-24">
+      </div>
+
+      {/* Main Content Workspace — Sheet tab (Figure also shows on Portrait) */}
+      <div className={`tab-panel max-w-[1600px] mx-auto px-5 md:px-10 grid grid-cols-1 lg:grid-cols-[200px_minmax(0,1fr)] gap-6 lg:gap-10 pb-24 ${route.tab === "sheet" || route.tab === "portrait" ? "" : "hidden"}`}>
         
         {/* Navigation Sidebar */}
-        <aside className="no-print lg:sticky lg:top-[104px] self-start z-10">
+        <aside className={`no-print lg:sticky lg:top-[104px] self-start z-10 ${route.tab === "sheet" ? "" : "hidden"}`}>
           <div className="flex lg:flex-col gap-2 overflow-auto lg:overflow-visible -mx-5 px-5 lg:mx-0 lg:px-0 pb-3 no-scrollbar">
             {NAV_TABS.map((tab) => {
               let IconC = tab.icon;
@@ -2334,7 +2362,7 @@ export default function App() {
         <main className="space-y-12 md:space-y-14 min-w-0">
 
           {/* Overview */}
-          <section ref={(el) => { sectionRefs.current.overview = el; }} id="overview" className="sheet-page sheet-page--overview scroll-mt-[88px]">
+          <section ref={(el) => { sectionRefs.current.overview = el; }} id="overview" className={`sheet-page sheet-page--overview scroll-mt-[88px] tab-panel ${(route.tab === "sheet" && route.section === "overview") ? "" : "hidden"}`}>
             <SectionHeader k="01" title="Identity Dossier" subtitle="Lineage, allegiance, and public face" c={c} currentTheme={currentTheme} />
             <div className="overview-mosaic">
               {Object.entries({
@@ -2373,7 +2401,7 @@ export default function App() {
           </section>
 
           {/* Physical */}
-          <section ref={(el) => { sectionRefs.current.physical = el; }} id="physical" className="sheet-page sheet-page--physical scroll-mt-[88px]">
+          <section ref={(el) => { sectionRefs.current.physical = el; }} id="physical" className={`sheet-page sheet-page--physical scroll-mt-[88px] tab-panel ${(route.tab === "sheet" && route.section === "physical") || route.tab === "portrait" ? "" : "hidden"}`}>
             <SectionHeader k="02" title="The Figure" subtitle="Cinematic silhouette — the sheet exists to frame this body" c={c} currentTheme={currentTheme} />
             <div className="hero-spread">
               <div className="portrait-stage space-y-3">
@@ -2579,7 +2607,7 @@ export default function App() {
           </section>
 
           {/* Lore */}
-          <section ref={(el) => { sectionRefs.current.lore = el; }} id="lore" className="sheet-page sheet-page--lore scroll-mt-[88px]">
+          <section ref={(el) => { sectionRefs.current.lore = el; }} id="lore" className={`sheet-page sheet-page--lore scroll-mt-[88px] tab-panel ${(route.tab === "sheet" && route.section === "lore") ? "" : "hidden"}`}>
             <SectionHeader k="03" title="Lore & Backstory" subtitle="A manuscript of origin, conflict, and oath" c={c} currentTheme={currentTheme} />
             <div className="lore-manuscript">
               <div className="lore-backstory sheet-card border" style={{ backgroundColor: c.card2, borderColor: c.borderStrong, color: c.text, boxShadow: `0 24px 70px ${c.shadow}` }}>
@@ -2609,7 +2637,7 @@ export default function App() {
           </section>
 
           {/* Abilities */}
-          <section ref={(el) => { sectionRefs.current.abilities = el; }} id="abilities" className="sheet-page sheet-page--abilities scroll-mt-[88px]">
+          <section ref={(el) => { sectionRefs.current.abilities = el; }} id="abilities" className={`sheet-page sheet-page--abilities scroll-mt-[88px] tab-panel ${(route.tab === "sheet" && route.section === "abilities") ? "" : "hidden"}`}>
             <SectionHeader k="04" title="Abilities & Skills" subtitle="Spell cards, proficiencies, and system mechanics" c={c} currentTheme={currentTheme} />
             <div className="ability-layout">
               <div className="ability-stack">
@@ -2728,7 +2756,7 @@ export default function App() {
           </section>
 
           {/* Equipment */}
-          <section ref={(el) => { sectionRefs.current.equipment = el; }} id="equipment" className="sheet-page sheet-page--equipment scroll-mt-[88px]">
+          <section ref={(el) => { sectionRefs.current.equipment = el; }} id="equipment" className={`sheet-page sheet-page--equipment scroll-mt-[88px] tab-panel ${(route.tab === "sheet" && route.section === "equipment") ? "" : "hidden"}`}>
             <SectionHeader k="05" title="Equipment & Inventory Architecture" subtitle="Loadout slots — weapons, foci, armor, kits, and relics" c={c} currentTheme={currentTheme} />
             <div className="gear-grid">
               {([
@@ -2768,7 +2796,7 @@ export default function App() {
           </section>
 
           {/* Personality */}
-          <section ref={(el) => { sectionRefs.current.personality = el; }} id="personality" className="sheet-page sheet-page--personality scroll-mt-[88px]">
+          <section ref={(el) => { sectionRefs.current.personality = el; }} id="personality" className={`sheet-page sheet-page--personality scroll-mt-[88px] tab-panel ${(route.tab === "sheet" && route.section === "personality") ? "" : "hidden"}`}>
             <SectionHeader k="06" title="Personality & Psychology" subtitle="Sealed DNA traits, ideals, flaws, and mannerisms" c={c} currentTheme={currentTheme} />
 
             <div className="dna-banner sheet-card border p-5 mb-2" style={{ backgroundColor: c.card2, borderColor: c.border }}>
@@ -2838,7 +2866,7 @@ export default function App() {
           </section>
 
           {/* Relationships */}
-          <section ref={(el) => { sectionRefs.current.relationships = el; }} id="relationships" className="sheet-page sheet-page--relationships scroll-mt-[88px]">
+          <section ref={(el) => { sectionRefs.current.relationships = el; }} id="relationships" className={`sheet-page sheet-page--relationships scroll-mt-[88px] tab-panel ${(route.tab === "sheet" && route.section === "relationships") ? "" : "hidden"}`}>
             <SectionHeader k="07" title="Relationships & Bonds" subtitle="Case files for allies, rivals, mentors, and kin" c={c} currentTheme={currentTheme} />
             <div className="bond-grid">
               {[
@@ -2864,7 +2892,7 @@ export default function App() {
           </section>
 
           {/* Stats */}
-          <section ref={(el) => { sectionRefs.current.stats = el; }} id="stats" className="sheet-page sheet-page--stats scroll-mt-[88px]">
+          <section ref={(el) => { sectionRefs.current.stats = el; }} id="stats" className={`sheet-page sheet-page--stats scroll-mt-[88px] tab-panel ${(route.tab === "sheet" && route.section === "stats") ? "" : "hidden"}`}>
             <SectionHeader k="08" title="Stats & Attributes" subtitle="Combat HUD, core attributes, and class resources" c={c} currentTheme={currentTheme} />
             <div className="stat-hud">
 
@@ -3064,8 +3092,48 @@ export default function App() {
         </main>
       </div>
 
+      {/* Codex tab */}
+      <div className={`tab-panel max-w-[1600px] mx-auto px-5 md:px-10 pt-8 pb-16 ${route.tab === "codex" ? "" : "hidden"}`} role="tabpanel" aria-label="Codex">
+        <div className="rounded-[20px] border p-6 flex flex-col gap-4" style={{ backgroundColor: c.card, borderColor: c.border }}>
+          <h2 className="text-lg font-serif font-bold" style={{ color: c.text }}>Codex — {codexEntries.length} saved {codexEntries.length === 1 ? "character" : "characters"}</h2>
+          <p className="text-sm" style={{ color: c.muted }}>Save, load, duplicate, and finalize characters, or move them through Google Sheets.</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => setShowCodex(true)} className="px-4 h-10 rounded-full border font-bold cursor-pointer" style={{ borderColor: c.border, color: c.text, backgroundColor: c.bg2 }}>Open Codex</button>
+            <button type="button" onClick={() => setShowCodexPage(true)} className="px-4 h-10 rounded-full border font-bold cursor-pointer" style={{ borderColor: c.border, color: c.text, backgroundColor: c.bg2 }}>Finalize Codex</button>
+            <button type="button" onClick={() => setShowImportModal(true)} className="px-4 h-10 rounded-full border font-bold cursor-pointer" style={{ borderColor: c.border, color: c.text, backgroundColor: c.bg2 }}>Import from Sheets</button>
+          </div>
+        </div>
+      </div>
+
+      {/* Bibori tab — launches the existing chat so its state/logic stay single-source */}
+      <div className={`tab-panel max-w-[1600px] mx-auto px-5 md:px-10 pt-8 pb-16 ${route.tab === "bibori" ? "" : "hidden"}`} role="tabpanel" aria-label="Bibori">
+        <div className="rounded-[20px] border p-6 flex flex-col gap-4" style={{ backgroundColor: c.card, borderColor: c.border }}>
+          <h2 className="text-lg font-serif font-bold" style={{ color: c.text }}>Liacorian Bibori — World Master</h2>
+          <p className="text-sm" style={{ color: c.muted }}>Brainstorm, critique, and apply blueprints straight onto the sheet. The conversation opens over your current tab so nothing you have entered is lost.</p>
+          <div><button type="button" onClick={() => setShowChatModal(true)} className="px-5 h-11 rounded-full font-extrabold cursor-pointer" style={{ backgroundColor: c.accent, color: c.accentText }}>Talk to Bibori</button></div>
+        </div>
+      </div>
+
+      {/* Prev / next through tabs and sheet sections */}
+      {(() => { const { prev, next } = adjacentRoutes(route); return (
+        <div className="no-print max-w-[1600px] mx-auto px-5 md:px-10 pb-24 sm:pb-10 flex items-center justify-between gap-3">
+          {prev ? <button type="button" onClick={() => navigate(prev)} className="px-4 h-10 rounded-full border text-sm cursor-pointer" style={{ borderColor: c.border, color: c.muted, backgroundColor: c.card }}>← {routeLabel(prev)}</button> : <span />}
+          {next ? <button type="button" onClick={() => navigate(next)} className="px-4 h-10 rounded-full border text-sm font-bold cursor-pointer" style={{ borderColor: c.border, color: c.text, backgroundColor: c.card }}>{routeLabel(next)} →</button> : <span />}
+        </div> ); })()}
+
+      {/* Mobile bottom tab bar */}
+      <nav className="no-print sm:hidden fixed bottom-0 inset-x-0 z-30 border-t backdrop-blur-xl pb-[env(safe-area-inset-bottom)]" style={{ backgroundColor: `${c.bg}F5`, borderColor: c.border }} aria-label="Primary mobile">
+        <div role="tablist" aria-label="WorldVision sections" className="flex">
+          {APP_TABS.map((t) => {
+            const selected = route.tab === t.id;
+            return <button key={t.id} role="tab" aria-selected={selected} type="button" onClick={() => navigate({ tab: t.id, section: route.section })}
+              className="flex-1 py-3 text-[11px] cursor-pointer" style={{ color: selected ? c.text : c.muted, fontWeight: selected ? 800 : 400 }}>{t.label}</button>;
+          })}
+        </div>
+      </nav>
+
       {/* Footer */}
-      <footer className="pt-10 pb-12 border-t text-center" style={{ borderColor: c.border, color: c.muted2 }}>
+      <footer className="pt-10 pb-24 sm:pb-12 border-t text-center" style={{ borderColor: c.border, color: c.muted2 }}>
         <img
           src="/brand/worldvision-summons-logo-256.webp"
           alt=""
