@@ -19,6 +19,7 @@ import GeminiChatModal from "./components/GeminiChatModal";
 import { nanoBananaProvider } from "./lib/providers/NanoBananaProvider";
 import { googleSignIn, initAuth, logout } from "./lib/workspaceAuth";
 import { BrandHeroBanner } from "./components/BrandHeroBanner";
+import { SummonBackdrop } from "./components/SummonBackdrop";
 import { APP_TABS, adjacentRoutes, formatTabHash, parseTabHash, routeLabel, type AppTab, type TabRoute } from "./lib/tabs";
 import { exportCharacterToGoogleSheet, importCharacterFromGoogleSheet } from "./lib/sheetsService";
 import { compilePortraitPrompt } from "./lib/prompts/generators";
@@ -1827,10 +1828,11 @@ export default function App() {
         </div>
       )}
 
-      <div className={`tab-panel ${route.tab === "summon" ? "" : "hidden"}`} role="tabpanel" aria-label="Summon">
+      <div className={`tab-panel relative isolate ${route.tab === "summon" ? "" : "hidden"}`} role="tabpanel" aria-label="Summon">
+      <SummonBackdrop bg={c.bg} />
       {/* Theme Bar */}
       <div className="max-w-[1600px] mx-auto px-5 md:px-10 pt-6">
-        <div className="rounded-[20px] border p-4 md:p-5" style={{ backgroundColor: c.card, borderColor: c.border, boxShadow: `0 12px 40px ${c.shadow}` }}>
+        <div className="rounded-[20px] border p-4 md:p-5" style={{ backgroundColor: `${c.card}E6`, backdropFilter: "blur(6px)", borderColor: c.border, boxShadow: `0 12px 40px ${c.shadow}` }}>
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-3">
               <Sparkles className="w-4 h-4" style={{ color: c.accent }} />
@@ -1891,7 +1893,7 @@ export default function App() {
 
       {/* Quick Presets & AI Summoner Configuration Bar */}
       <div className="max-w-[1600px] mx-auto px-5 md:px-10 pt-6">
-        <div className="rounded-[20px] border p-5 md:p-6" style={{ backgroundColor: c.card, borderColor: c.border }}>
+        <div className="rounded-[20px] border p-5 md:p-6" style={{ backgroundColor: `${c.card}E6`, backdropFilter: "blur(6px)", borderColor: c.border }}>
           <div className="flex items-center justify-between mb-4 border-b pb-3 gap-3 flex-wrap" style={{ borderColor: c.border }}>
             <div className="flex items-center gap-3 flex-wrap">
               <h2 className="text-lg font-serif font-bold flex items-center gap-2" style={{ color: c.text }}>
